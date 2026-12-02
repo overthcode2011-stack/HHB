@@ -1622,9 +1622,13 @@ end
 pcall(function()
     if type(hookmetamethod) == "function" and type(getnamecallmethod) == "function" then
         local oldNamecall
-        oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-            if getnamecallmethod() == "FireServer" and typeof(self) == "Instance" and self:IsA("RemoteEvent") then
-                local args = table.pack(...)
+        local hookFn = function(self, ...)
+            local method = getnamecallmethod()
+            if method == "FireServer" and typeof(self) == "Instance" and self:IsA("RemoteEvent") then
+                local rName = self.Name and self.Name:lower() or ""
+                if rName:find("knife", 1, true) or rName:find("stab", 1, true) or rName:find("touch", 1, true) then
+                    return oldNamecall(self, ...)
+                end
                 if MiscSettings.SilentAim and F.isGunShootRemote(self) then
                     if not F.shouldWaitForCoins() then
                         local murderer = F.getMurdererCached()
@@ -1636,6 +1640,7 @@ pcall(function()
                                 if F.isVisibleForShot(origin, targetPart.Position, murderer.Character, murderer) then
                                     local newTarget = F.predictAim(targetPart)
                                     if newTarget then
+                                        local args = table.pack(...)
                                         for i = 2, math.min(5, args.n) do
                                             if typeof(args[i]) == "CFrame" then
                                                 args[i] = newTarget
@@ -1651,7 +1656,12 @@ pcall(function()
                 end
             end
             return oldNamecall(self, ...)
-        end)
+        end
+        if type(newcclosure) == "function" then
+            oldNamecall = hookmetamethod(game, "__namecall", newcclosure(hookFn))
+        else
+            oldNamecall = hookmetamethod(game, "__namecall", hookFn)
+        end
         S.silentAimHookInstalled = true
         S.hookNamecall = hookmetamethod
         S.getNamecall = getnamecallmethod
@@ -3850,7 +3860,7 @@ UI.autoKillRef = window:CreateToggle(aimbotTab, "Auto Kill", false, function(v)
             if not AimbotSettings.AutoKillMurderer then return end
             if not F.isLocalSheriffOrHero() then return end
             if S.roundStartedAt > 0 and tick() - S.roundStartedAt < CFG.AUTO_KILL_COOLDOWN then return end
-            -- only one murderer: finish coins first, then kill
+
             if F.shouldWaitForCoins() then return end
             local murderer = F.getMurdererCached()
             if not F.isTargetSafe(murderer) then return end
@@ -3904,46 +3914,30 @@ function F.serverKillAllTick()
         end
     end
 
+    pcall(function() knife:Activate() end)
     if stabEv then pcall(function() stabEv:FireServer() end) end
 
-    if isMobile then
-        pcall(function() knife:Activate() end)
-        local canTouch = type(firetouchinterest) == "function"
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer and plr.Character then
-                local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-                if hum and hum.Health > 0 then
-                    local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-                    local head = plr.Character:FindFirstChild("Head")
-                    if touchEv then
-                        if hrp then pcall(function() touchEv:FireServer(hrp) end) end
-                        if head then pcall(function() touchEv:FireServer(head) end) end
-                    end
-                    if canTouch and handle then
-                        if hrp then
-                            pcall(firetouchinterest, hrp, handle, 0)
-                            pcall(firetouchinterest, hrp, handle, 1)
-                            pcall(firetouchinterest, handle, hrp, 0)
-                            pcall(firetouchinterest, handle, hrp, 1)
-                        end
-                        if head then
-                            pcall(firetouchinterest, head, handle, 0)
-                            pcall(firetouchinterest, head, handle, 1)
-                        end
-                    end
+    local canTouch = type(firetouchinterest) == "function"
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                local head = plr.Character:FindFirstChild("Head")
+                if touchEv then
+                    if hrp then pcall(function() touchEv:FireServer(hrp) end) end
+                    if head then pcall(function() touchEv:FireServer(head) end) end
                 end
-            end
-        end
-    else
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer and plr.Character then
-                local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-                if hum and hum.Health > 0 then
-                    local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-                    local head = plr.Character:FindFirstChild("Head")
-                    if touchEv then
-                        if hrp then pcall(function() touchEv:FireServer(hrp) end) end
-                        if head then pcall(function() touchEv:FireServer(head) end) end
+                if canTouch and handle then
+                    if hrp then
+                        pcall(firetouchinterest, hrp, handle, 0)
+                        pcall(firetouchinterest, hrp, handle, 1)
+                        pcall(firetouchinterest, handle, hrp, 0)
+                        pcall(firetouchinterest, handle, hrp, 1)
+                    end
+                    if head then
+                        pcall(firetouchinterest, head, handle, 0)
+                        pcall(firetouchinterest, head, handle, 1)
                     end
                 end
             end
