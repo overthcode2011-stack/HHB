@@ -173,7 +173,7 @@ end
 LP.CharacterAdded:Connect(function() task.wait(0.2); applyNoclip() end)
 task.spawn(function() while task.wait(0.1) do applyNoclip() end end)
 
--- ============ KEYS: BodyGyro + move to key + AutoPrompt + Avoid Mickey ============
+
 local activeGyro, activeVelocity
 local SAFE_MICKEY_DIST = 28
 
@@ -382,7 +382,7 @@ window:CreateParagraph(home,
 
 window:CreateButton(home, "Load Teleport Tool", function()
     local success, err = pcall(function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/overthcode2011-stack/HHB/refs/heads/main/tptool.lua"))()
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/overthcode2011-stack/HHB/refs/heads/main/Tools/CFRAMEUI"))()
     end)
     if success then
         API:Notify("Teleport Tool loaded", 3)
