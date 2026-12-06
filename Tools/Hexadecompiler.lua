@@ -3,83 +3,129 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
-
 local LocalPlayer = Players.LocalPlayer
-local TITLE = "Hexacompiler"
-local CREATOR = "by replicatedman"
-local TOGGLE_KEY = Enum.KeyCode.H
-local ICON_MAIN = "rbxassetid://95454628041423"
+print("[hexacompiler] loading...")
 
-local CODE_FALLBACK = Enum.Font.Code
-
-local uiRegular, uiBold, uiMedium
-pcall(function()
-	uiRegular = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
-	uiBold = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
-	uiMedium = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
-end)
-
-local codeFontFace = nil
-pcall(function()
-	codeFontFace = Font.new("rbxasset://fonts/families/Inconsolata.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
-end)
-if not codeFontFace then
-	pcall(function()
-		codeFontFace = Font.fromName("Inconsolata", Enum.FontWeight.Medium)
-	end)
-end
-
-local function setCodeFont(obj)
-	if not obj then return end
-	if codeFontFace then
-		local ok = pcall(function() obj.FontFace = codeFontFace end)
-		if ok then return end
-	end
-	pcall(function() obj.Font = CODE_FALLBACK end)
-end
-
-local function setUIFont(obj, bold)
-	if not obj then return end
-	local face = uiRegular
-	if bold == true then face = uiBold or uiRegular
-	elseif bold == "medium" then face = uiMedium or uiRegular end
-	if face then
-		local ok = pcall(function() obj.FontFace = face end)
-		if ok then return end
-	end
-	if bold == true then
-		pcall(function() obj.Font = Enum.Font.BuilderSansBold end)
-	elseif bold == "medium" then
-		pcall(function() obj.Font = Enum.Font.BuilderSansMedium end)
-	else
-		pcall(function() obj.Font = Enum.Font.BuilderSans end)
-	end
-end
+local H = {
+	Title = "Hexacompiler",
+	Creator = "by replicatedman",
+	ToggleKey = Enum.KeyCode.H,
+	Icon = "rbxassetid://95454628041423",
+	Root = "hexacompiler",
+	Folders = {
+		Places = "hexacompiler/rblxPlaces",
+		Scripts = "hexacompiler/Scripts",
+		Objects = "hexacompiler/rbxmxObjects",
+		Configs = "hexacompiler/Configs",
+	},
+	ConfigFile = "hexacompiler/Configs/settings.json",
+	State = {
+		Open = false,
+		Built = false,
+		Tab = "Explorer",
+		Selected = nil,
+		Source = "",
+		SpyOn = false,
+		SpyHooked = false,
+		SpyLogs = 0,
+		Simplified = true,
+		Theme = "Dark",
+		BetaScripts = false,
+		BetaRemotes = false,
+	},
+	Icons = {
+		Beta = "rbxassetid://123147486647056",
+		Studio = "rbxassetid://85354860438238",
+		Minimize = "rbxassetid://121763517224135",
+	},
+	Expanded = {},
+	Rows = {},
+	Blocks = {},
+	Meta = {},
+	Conns = {},
+	Global = {},
+	Nodes = {},
+	Themes = {},
+	Assets = {},
+	Style = {},
+	UI = {},
+	Fn = {},
+}
 
 local env = typeof(getgenv) == "function" and getgenv() or _G
 if env.__Hexacompiler then
 	pcall(function() env.__Hexacompiler:Destroy() end)
 end
 
-local col = {
-	bg = Color3.fromRGB(10, 10, 12),
-	head = Color3.fromRGB(16, 16, 18),
-	panel = Color3.fromRGB(14, 14, 16),
-	panelHi = Color3.fromRGB(22, 22, 26),
-	button = Color3.fromRGB(28, 28, 34),
-	buttonHi = Color3.fromRGB(40, 40, 48),
-	border = Color3.fromRGB(32, 32, 38),
-	text = Color3.fromRGB(230, 230, 235),
-	dim = Color3.fromRGB(120, 120, 130),
-	accent = Color3.fromRGB(90, 130, 255),
-	green = Color3.fromRGB(80, 200, 120),
-	red = Color3.fromRGB(220, 70, 70),
-	yellow = Color3.fromRGB(220, 180, 70),
-	selected = Color3.fromRGB(30, 50, 90),
-	script = Color3.fromRGB(160, 130, 230),
+H.Themes = {
+	Dark = {
+		bg = Color3.fromRGB(12, 12, 14),
+		head = Color3.fromRGB(18, 18, 20),
+		panel = Color3.fromRGB(16, 16, 18),
+		panelHi = Color3.fromRGB(24, 24, 28),
+		button = Color3.fromRGB(30, 30, 36),
+		buttonHi = Color3.fromRGB(42, 42, 50),
+		border = Color3.fromRGB(36, 36, 42),
+		text = Color3.fromRGB(228, 228, 232),
+		dim = Color3.fromRGB(120, 120, 128),
+		accent = Color3.fromRGB(88, 128, 255),
+		green = Color3.fromRGB(80, 196, 120),
+		red = Color3.fromRGB(220, 72, 72),
+		yellow = Color3.fromRGB(220, 180, 72),
+		selected = Color3.fromRGB(32, 48, 88),
+		script = Color3.fromRGB(168, 140, 232),
+		tab = Color3.fromRGB(18, 18, 20),
+		tabOn = Color3.fromRGB(28, 28, 34),
+	},
+	Midnight = {
+		bg = Color3.fromRGB(8, 10, 16),
+		head = Color3.fromRGB(12, 14, 22),
+		panel = Color3.fromRGB(10, 12, 18),
+		panelHi = Color3.fromRGB(16, 20, 30),
+		button = Color3.fromRGB(22, 26, 38),
+		buttonHi = Color3.fromRGB(32, 38, 54),
+		border = Color3.fromRGB(28, 34, 48),
+		text = Color3.fromRGB(220, 226, 240),
+		dim = Color3.fromRGB(110, 118, 140),
+		accent = Color3.fromRGB(96, 140, 255),
+		green = Color3.fromRGB(72, 190, 130),
+		red = Color3.fromRGB(220, 80, 90),
+		yellow = Color3.fromRGB(220, 190, 80),
+		selected = Color3.fromRGB(28, 44, 90),
+		script = Color3.fromRGB(160, 150, 240),
+		tab = Color3.fromRGB(12, 14, 22),
+		tabOn = Color3.fromRGB(20, 26, 40),
+	},
+	Carbon = {
+		bg = Color3.fromRGB(14, 14, 14),
+		head = Color3.fromRGB(20, 20, 20),
+		panel = Color3.fromRGB(18, 18, 18),
+		panelHi = Color3.fromRGB(26, 26, 26),
+		button = Color3.fromRGB(32, 32, 32),
+		buttonHi = Color3.fromRGB(44, 44, 44),
+		border = Color3.fromRGB(40, 40, 40),
+		text = Color3.fromRGB(230, 230, 230),
+		dim = Color3.fromRGB(130, 130, 130),
+		accent = Color3.fromRGB(200, 200, 200),
+		green = Color3.fromRGB(120, 190, 120),
+		red = Color3.fromRGB(210, 90, 90),
+		yellow = Color3.fromRGB(200, 180, 100),
+		selected = Color3.fromRGB(45, 45, 50),
+		script = Color3.fromRGB(180, 160, 220),
+		tab = Color3.fromRGB(20, 20, 20),
+		tabOn = Color3.fromRGB(30, 30, 30),
+	},
 }
 
-local ASSETS = {
+H.Col = H.Themes.Dark
+
+H.StudioRoots = {
+	"Workspace", "Players", "Lighting", "MaterialService", "ReplicatedFirst", "ReplicatedStorage",
+	"ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer",
+	"Teams", "SoundService", "TextChatService", "Chat", "CoreGui",
+}
+
+H.Assets = {
 	Script = "rbxassetid://129118857922530",
 	LocalScript = "rbxassetid://83057587181903",
 	ModuleScript = "rbxassetid://110222964026650",
@@ -93,7 +139,7 @@ local ASSETS = {
 	StarterGui = "rbxassetid://107595899015921",
 	StarterPack = "rbxassetid://76258185633408",
 	StarterPlayer = "rbxassetid://86266969042913",
-	Teams = "rbxassetid://128789373169090",
+	Teams = "rbxassetid://117463935246755",
 	SoundService = "rbxassetid://72897093236513",
 	Chat = "rbxassetid://114955412654347",
 	TextChatService = "rbxassetid://87416935361316",
@@ -153,1196 +199,1179 @@ local ASSETS = {
 	UIScale = "rbxassetid://81102129855737",
 	UIStroke = "rbxassetid://110710028005473",
 	WorldModel = "rbxassetid://104680585937770",
+	TouchTransmitter = "rbxassetid://128866968952934",
+	TouchInterest = "rbxassetid://128866968952934",
+	IntValue = "rbxassetid://90513140302953",
+	StringValue = "rbxassetid://90513140302953",
+	NumberValue = "rbxassetid://90513140302953",
+	ObjectValue = "rbxassetid://90513140302953",
+	CFrameValue = "rbxassetid://90513140302953",
+	Vector3Value = "rbxassetid://90513140302953",
+	Color3Value = "rbxassetid://90513140302953",
+	Beam = "rbxassetid://88447431228365",
+	Trail = "rbxassetid://75991119864367",
+	Fire = "rbxassetid://102803052930788",
+	Smoke = "rbxassetid://109359951229664",
+	Highlight = "rbxassetid://116303919869287",
+	ClickDetector = "rbxassetid://119558992117195",
+	Weld = "rbxassetid://81188246437569",
+	WeldConstraint = "rbxassetid://120154879963280",
+	Motor6D = "rbxassetid://82089661190601",
+	SpecialMesh = "rbxassetid://85790740693570",
+	BlockMesh = "rbxassetid://133779748861041",
+	CharacterMesh = "rbxassetid://83599097909955",
+	Decal = "rbxassetid://83184316604423",
+	Texture = "rbxassetid://116048045527191",
+	PointLight = "rbxassetid://73524061383285",
+	SpotLight = "",
+	SurfaceLight = "rbxassetid://86151850320917",
+	ForceField = "rbxassetid://71592791960803",
+	ShirtGraphic = "rbxassetid://80302090647763",
+	VehicleSeat = "rbxassetid://73791780131514",
+	Seat = "",
+	ImageButton = "rbxassetid://87044266659330",
+	ViewportFrame = "rbxassetid://104298524124060",
+	VideoFrame = "rbxassetid://74205513949846",
+	UIGridLayout = "rbxassetid://111442285057973",
+	UITableLayout = "rbxassetid://72305665200094",
+	UIPageLayout = "rbxassetid://104051306658652",
+	Configuration = "",
+	HopperBin = "",
+	Message = "",
+	Hint = "",
+	PlayerGui = "rbxassetid://128866968952934",
+	PlayerScripts = "rbxassetid://128866968952934",
+	StarterGear = "rbxassetid://128866968952934",
 }
 
-local C = Color3.fromRGB
-local STYLE = {
-	Script = { C(90, 169, 230), "S" }, LocalScript = { C(108, 192, 112), "L" }, ModuleScript = { C(181, 138, 230), "M" },
-	Folder = { C(230, 195, 90), "F" }, Model = { C(140, 160, 184), "M" }, Workspace = { C(86, 156, 214), "W" },
-	Players = { C(120, 180, 240), "P" }, Lighting = { C(255, 214, 102), "L" },
-	ReplicatedFirst = { C(110, 200, 190), "R" }, ReplicatedStorage = { C(110, 200, 190), "R" },
-	ServerScriptService = { C(235, 120, 100), "S" }, ServerStorage = { C(235, 120, 100), "S" },
-	StarterGui = { C(120, 160, 240), "G" }, StarterPack = { C(200, 150, 90), "P" }, StarterPlayer = { C(120, 180, 240), "P" },
-	Teams = { C(220, 120, 160), "T" }, SoundService = { C(230, 130, 170), "S" }, Chat = { C(150, 200, 120), "C" },
-	Camera = { C(170, 170, 170), "C" }, Terrain = { C(120, 190, 120), "T" }, Humanoid = { C(240, 170, 110), "H" },
-	RemoteEvent = { C(240, 200, 90), "E" }, RemoteFunction = { C(240, 160, 90), "F" },
-	BindableEvent = { C(200, 200, 120), "E" }, BindableFunction = { C(200, 170, 120), "F" },
-	Part = { C(160, 165, 170), "P" }, MeshPart = { C(160, 165, 170), "P" },
-	ScreenGui = { C(120, 160, 240), "G" }, Frame = { C(100, 170, 240), "U" },
-	TextLabel = { C(100, 170, 240), "T" }, TextButton = { C(100, 170, 240), "B" },
-	Sound = { C(230, 130, 170), "S" }, Player = { C(120, 180, 240), "P" }, Tool = { C(200, 150, 90), "T" },
-	Accessory = { C(180, 140, 200), "A" }, Animation = { C(190, 130, 210), "A" }, BoolValue = { C(120, 200, 160), "B" },
-}
-
-local FAMILIES = {
-	{ "LuaSourceContainer", C(90, 169, 230), "S" }, { "BasePart", C(160, 165, 170), "P" },
-	{ "ScreenGui", C(120, 160, 240), "G" }, { "GuiObject", C(100, 170, 240), "U" },
-	{ "UIComponent", C(150, 130, 220), "U" }, { "ValueBase", C(120, 200, 160), "V" },
-	{ "Model", C(140, 160, 184), "M" }, { "Folder", C(230, 195, 90), "F" },
-	{ "Sound", C(230, 130, 170), "S" }, { "PostEffect", C(200, 160, 100), "FX" },
-}
-
-local iconCache = {}
-local function getIconStyle(inst)
-	local cn = inst.ClassName
-	if iconCache[cn] then return iconCache[cn] end
-	local color, letter = C(150, 150, 150), string.sub(cn, 1, 1)
-	local exact = STYLE[cn]
-	if exact then color, letter = exact[1], exact[2]
-	else
-		for _, fam in ipairs(FAMILIES) do
-			if inst:IsA(fam[1]) then color, letter = fam[2], fam[3] break end
-		end
-	end
-	local id = ASSETS[cn]
-	iconCache[cn] = { Image = (id and id ~= "") and id or nil, Color = color, Text = letter }
-	return iconCache[cn]
+do
+	local C = Color3.fromRGB
+	H.Style = {
+		Script = { C(90, 169, 230), "S" }, LocalScript = { C(108, 192, 112), "L" },
+		ModuleScript = { C(181, 138, 230), "M" }, Folder = { C(230, 195, 90), "F" },
+		RemoteEvent = { C(240, 200, 90), "E" }, RemoteFunction = { C(240, 160, 90), "F" },
+		BindableEvent = { C(200, 200, 120), "E" }, BindableFunction = { C(200, 170, 120), "F" },
+		Model = { C(140, 160, 184), "M" }, Part = { C(160, 165, 170), "P" }, MeshPart = { C(160, 165, 170), "P" },
+		Workspace = { C(86, 156, 214), "W" }, Players = { C(120, 180, 240), "P" }, Player = { C(120, 180, 240), "P" },
+		Lighting = { C(255, 214, 102), "L" }, Teams = { C(220, 120, 160), "T" }, Team = { C(220, 120, 160), "T" },
+		CoreGui = { C(120, 160, 240), "G" }, ScreenGui = { C(120, 160, 240), "G" },
+		Frame = { C(100, 170, 240), "U" }, TextLabel = { C(100, 170, 240), "T" }, TextButton = { C(100, 170, 240), "B" },
+		ImageButton = { C(100, 170, 240), "B" }, ImageLabel = { C(100, 170, 240), "I" },
+		ViewportFrame = { C(100, 170, 240), "V" }, VideoFrame = { C(100, 170, 240), "V" },
+		Humanoid = { C(240, 170, 110), "H" }, Tool = { C(200, 150, 90), "T" },
+		ClickDetector = { C(100, 180, 220), "C" }, TouchInterest = { C(100, 180, 220), "T" },
+		TouchTransmitter = { C(100, 180, 220), "T" }, ProximityPrompt = { C(100, 200, 180), "P" },
+		Beam = { C(180, 200, 255), "B" }, Trail = { C(180, 200, 255), "T" },
+		Fire = { C(255, 140, 80), "F" }, Smoke = { C(180, 180, 180), "S" }, ParticleEmitter = { C(240, 160, 120), "P" },
+		Highlight = { C(255, 200, 80), "H" }, ForceField = { C(120, 200, 255), "F" },
+		Weld = { C(150, 150, 160), "W" }, WeldConstraint = { C(150, 150, 160), "W" }, Motor6D = { C(150, 150, 160), "M" },
+		PointLight = { C(255, 230, 120), "L" }, SurfaceLight = { C(255, 230, 120), "L" }, SpotLight = { C(255, 230, 120), "L" },
+		Decal = { C(160, 140, 200), "D" }, Texture = { C(160, 140, 200), "T" },
+		SpecialMesh = { C(140, 160, 200), "M" }, BlockMesh = { C(140, 160, 200), "M" }, CharacterMesh = { C(140, 160, 200), "M" },
+		VehicleSeat = { C(180, 160, 100), "V" }, Seat = { C(180, 160, 100), "S" },
+		BoolValue = { C(120, 200, 160), "B" }, IntValue = { C(120, 200, 160), "V" }, StringValue = { C(120, 200, 160), "V" },
+		NumberValue = { C(120, 200, 160), "V" }, ObjectValue = { C(120, 200, 160), "V" },
+		UICorner = { C(150, 130, 220), "U" }, UIListLayout = { C(150, 130, 220), "U" }, UIGridLayout = { C(150, 130, 220), "U" },
+		UIPadding = { C(150, 130, 220), "U" }, UIStroke = { C(150, 130, 220), "U" }, UIGradient = { C(150, 130, 220), "U" },
+		UIPageLayout = { C(150, 130, 220), "U" }, UITableLayout = { C(150, 130, 220), "U" }, UIScale = { C(150, 130, 220), "U" },
+		Sound = { C(230, 130, 170), "S" }, Animation = { C(190, 130, 210), "A" }, Animator = { C(190, 130, 210), "A" },
+		Accessory = { C(180, 140, 200), "A" }, Shirt = { C(180, 140, 200), "S" }, Pants = { C(180, 140, 200), "P" },
+		ShirtGraphic = { C(180, 140, 200), "S" }, BodyColors = { C(180, 140, 200), "B" },
+	}
 end
 
-local function create(class, props, children)
-	local inst = Instance.new(class)
-	local parent, fontFallback
-	for k, v in pairs(props or {}) do
-		if k == "Parent" then parent = v
-		elseif k == "Font" then fontFallback = v
-		else pcall(function() inst[k] = v end) end
-	end
-	if fontFallback then
-		if fontFallback == Enum.Font.Code or fontFallback == CODE_FALLBACK then
-			setCodeFont(inst)
-		elseif fontFallback == Enum.Font.GothamBold or fontFallback == Enum.Font.BuilderSansBold then
-			setUIFont(inst, true)
-		elseif fontFallback == Enum.Font.GothamMedium or fontFallback == Enum.Font.BuilderSansMedium then
-			setUIFont(inst, "medium")
+local uiRegular, uiBold, codeFace
+pcall(function()
+	uiRegular = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
+	uiBold = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
+end)
+pcall(function()
+	codeFace = Font.new("rbxasset://fonts/families/Inconsolata.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
+end)
+
+H.Fn.uiFont = function(obj, bold)
+	local face = bold and uiBold or uiRegular
+	if face and pcall(function() obj.FontFace = face end) then return end
+	pcall(function()
+		if bold then
+			obj.Font = Enum.Font.GothamBold
 		else
-			setUIFont(inst, false)
+			obj.Font = Enum.Font.Gotham
 		end
-	end
-	for _, c in ipairs(children or {}) do if c then c.Parent = inst end end
-	if parent then inst.Parent = parent end
-	return inst
+	end)
 end
 
-local function corner(r) return create("UICorner", { CornerRadius = UDim.new(0, r or 3) }) end
-local function stroke(t, c) return create("UIStroke", { Color = c or col.border, Transparency = t or 0.4, Thickness = 1 }) end
-local function tween(obj, t, props)
-	local tw = TweenService:Create(obj, TweenInfo.new(t or 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+H.Fn.codeFont = function(obj)
+	if codeFace and pcall(function() obj.FontFace = codeFace end) then return end
+	pcall(function() obj.Font = Enum.Font.Code end)
+end
+
+H.Fn.tween = function(obj, t, props)
+	local tw = TweenService:Create(obj, TweenInfo.new(t or 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
 	tw:Play()
 	return tw
 end
 
-local connections = {}
-local function bind(sig, fn)
+H.Fn.hover = function(btn, base, hi)
+	btn.MouseEnter:Connect(function()
+		H.Fn.tween(btn, 0.1, { BackgroundColor3 = hi })
+	end)
+	btn.MouseLeave:Connect(function()
+		H.Fn.tween(btn, 0.1, { BackgroundColor3 = base })
+	end)
+end
+
+H.Fn.create = function(class, props, kids)
+	local inst = Instance.new(class)
+	local parent, fontKind
+	for k, v in pairs(props or {}) do
+		if k == "Parent" then parent = v
+		elseif k == "FontKind" then fontKind = v
+		else pcall(function() inst[k] = v end) end
+	end
+	if fontKind == "code" then H.Fn.codeFont(inst)
+	elseif fontKind == "bold" then H.Fn.uiFont(inst, true)
+	elseif fontKind == "ui" then H.Fn.uiFont(inst, false) end
+	for _, c in ipairs(kids or {}) do if c then c.Parent = inst end end
+	if parent then inst.Parent = parent end
+	return inst
+end
+
+H.Fn.corner = function(r)
+	return H.Fn.create("UICorner", { CornerRadius = UDim.new(0, r or 2) })
+end
+
+H.Fn.stroke = function(t, c)
+	return H.Fn.create("UIStroke", { Color = c or H.Col.border, Transparency = t or 0.5, Thickness = 1 })
+end
+
+H.Fn.bind = function(sig, fn)
 	local c = sig:Connect(fn)
-	table.insert(connections, c)
+	table.insert(H.Global, c)
 	return c
 end
 
-local function mount(gui)
-	local parents = {}
-	if typeof(gethui) == "function" then table.insert(parents, gethui) end
-	table.insert(parents, function() return CoreGui end)
-	table.insert(parents, function() return LocalPlayer:WaitForChild("PlayerGui") end)
-	for _, get in ipairs(parents) do
+H.Fn.mount = function(gui)
+	local order = {}
+	if typeof(gethui) == "function" then table.insert(order, gethui) end
+	table.insert(order, function() return CoreGui end)
+	table.insert(order, function() return LocalPlayer:WaitForChild("PlayerGui") end)
+	for _, get in ipairs(order) do
 		if pcall(function() gui.Parent = get() end) and gui.Parent then return end
 	end
 end
 
-local function clipboard(text)
+H.Fn.clipboard = function(text)
 	text = tostring(text or "")
-	if typeof(setclipboard) == "function" then
-		pcall(setclipboard, text)
-		return true
-	elseif typeof(toclipboard) == "function" then
-		pcall(toclipboard, text)
-		return true
-	end
+	if typeof(setclipboard) == "function" then return pcall(setclipboard, text) end
+	if typeof(toclipboard) == "function" then return pcall(toclipboard, text) end
 	return false
 end
 
-local function smartDecompile(inst)
-	if not inst or not inst:IsA("LuaSourceContainer") then return nil, "not a script" end
+H.Fn.ensureFolders = function()
+	if typeof(makefolder) ~= "function" then return end
+	pcall(function()
+		if not isfolder(H.Root) then makefolder(H.Root) end
+		for _, path in pairs(H.Folders) do
+			if not isfolder(path) then makefolder(path) end
+		end
+	end)
+end
+
+H.Fn.loadConfig = function()
+	H.Fn.ensureFolders()
+	if typeof(readfile) ~= "function" or typeof(isfile) ~= "function" then return end
+	pcall(function()
+		if isfile(H.ConfigFile) then
+			local data = HttpService:JSONDecode(readfile(H.ConfigFile))
+			if type(data) == "table" then
+				if data.Theme and H.Themes[data.Theme] then
+					H.State.Theme = data.Theme
+					H.Col = H.Themes[data.Theme]
+				end
+				if data.Simplified ~= nil then H.State.Simplified = data.Simplified end
+				if data.BetaScripts ~= nil then H.State.BetaScripts = data.BetaScripts end
+				if data.BetaRemotes ~= nil then H.State.BetaRemotes = data.BetaRemotes end
+				if data.SpyOn ~= nil and H.State.BetaRemotes then H.State.SpyOn = data.SpyOn end
+			end
+		end
+	end)
+end
+
+H.Fn.saveConfig = function()
+	H.Fn.ensureFolders()
+	if typeof(writefile) ~= "function" then return end
+	pcall(function()
+		writefile(H.ConfigFile, HttpService:JSONEncode({
+			Theme = H.State.Theme,
+			Simplified = H.State.Simplified,
+			BetaScripts = H.State.BetaScripts,
+			BetaRemotes = H.State.BetaRemotes,
+			SpyOn = H.State.SpyOn,
+		}))
+	end)
+end
+
+H.Fn.smartDecompile = function(inst)
+	if not inst then return nil, "nil" end
+	if not inst:IsA("LuaSourceContainer") then return nil, "not script" end
 	local ok, src = pcall(function() return inst.Source end)
-	if ok and type(src) == "string" and #src > 0 then
-		return src, "Source"
-	end
+	if ok and type(src) == "string" and #src > 0 then return src, "Source" end
 	if typeof(decompile) == "function" then
 		local ok2, dec = pcall(decompile, inst)
-		if ok2 and type(dec) == "string" and #dec > 0 then
-			return "-- Decompiled\n" .. dec, "decompile"
-		end
+		if ok2 and type(dec) == "string" and #dec > 0 then return "-- Decompiled\n" .. dec, "decompile" end
 	end
-	if typeof(getscriptbytecode) == "function" and typeof(getscriptclosure) == "function" then
-		local ok3, dec = pcall(function()
-			if typeof(decompile) == "function" then return decompile(inst) end
-			return nil
-		end)
-		if ok3 and type(dec) == "string" and #dec > 0 then
-			return "-- Decompiled\n" .. dec, "bytecode"
-		end
-	end
-	local mirrors = {
-		function()
-			if typeof(getscriptbytecode) ~= "function" then return end
-			local bc = getscriptbytecode(inst)
-			if type(bc) ~= "string" or #bc == 0 then return end
-			if typeof(v) == "table" and v.decompile then return v.decompile(bc) end
-		end,
-	}
-	for _, fn in ipairs(mirrors) do
-		local okm, res = pcall(fn)
-		if okm and type(res) == "string" and #res > 0 then
-			return "-- Decompiled\n" .. res, "mirror"
-		end
+	if typeof(getscriptbytecode) == "function" and typeof(decompile) == "function" then
+		local ok3, dec = pcall(decompile, inst)
+		if ok3 and type(dec) == "string" and #dec > 0 then return "-- Decompiled\n" .. dec, "bytecode" end
 	end
 	return nil, "unavailable"
 end
 
-local function findRequires(source)
-	local found = {}
-	if not source then return found end
-	for mod in source:gmatch("require%s*%(%s*([%w%._]+)%s*%)") do
-		table.insert(found, mod)
-	end
-	for mod in source:gmatch('require%s*%(%s*["\']([^"\']+)["\']%s*%)') do
-		table.insert(found, mod)
-	end
-	for mod in source:gmatch("require%s*%(%s*script%.Parent([%w%._]*)%s*%)") do
-		table.insert(found, "script.Parent" .. mod)
-	end
-	return found
-end
-
-local function resolveRequire(path, from)
-	local ok, res = pcall(function()
-		if path:match("^game") or path:match("^workspace") then
-			local cur = game
-			for part in path:gmatch("[^%.]+") do
-				if part ~= "game" then cur = cur[part] end
-			end
-			return cur
+H.Fn.collectHiddenScripts = function()
+	local list = {}
+	local seen = {}
+	local function add(s)
+		if s and not seen[s] and s:IsA("LuaSourceContainer") then
+			seen[s] = true
+			table.insert(list, s)
 		end
-		if from and path:find("script%.Parent") then
-			local cur = from
-			local rest = path:gsub("script%.Parent%.?", "")
-			if rest == "" then return from.Parent end
-			cur = from.Parent
-			for part in rest:gmatch("[^%.]+") do cur = cur[part] end
-			return cur
-		end
-		if from then
-			local parent = from.Parent
-			while parent do
-				local child = parent:FindFirstChild(path)
-				if child then return child end
-				parent = parent.Parent
+	end
+	pcall(function()
+		if typeof(getnilinstances) == "function" then
+			for _, inst in ipairs(getnilinstances()) do
+				if inst:IsA("LuaSourceContainer") then add(inst) end
+				pcall(function()
+					for _, d in ipairs(inst:GetDescendants()) do
+						if d:IsA("LuaSourceContainer") then add(d) end
+					end
+				end)
 			end
 		end
-		return game:GetService("ReplicatedStorage"):FindFirstChild(path, true)
 	end)
-	if ok then return res end
-	return nil
-end
-
-local ScreenGui = create("ScreenGui", {
-	Name = "Hexacompiler",
-	ResetOnSpawn = false,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	IgnoreGuiInset = true,
-	DisplayOrder = 999,
-})
-mount(ScreenGui)
-
-local Main = create("Frame", {
-	Name = "Main",
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(860, 520),
-	BackgroundColor3 = col.bg,
-	BorderSizePixel = 0,
-	Visible = false,
-	ClipsDescendants = true,
-	Parent = ScreenGui,
-}, { corner(4), stroke(0.35) })
-
-local TopBar = create("Frame", {
-	Size = UDim2.new(1, 0, 0, 34),
-	BackgroundColor3 = col.head,
-	BorderSizePixel = 0,
-	Parent = Main,
-})
-
-create("ImageLabel", {
-	Size = UDim2.fromOffset(18, 18),
-	Position = UDim2.new(0, 10, 0.5, -9),
-	BackgroundTransparency = 1,
-	Image = ICON_MAIN,
-	Parent = TopBar,
-})
-
-create("TextLabel", {
-	Size = UDim2.new(0, 160, 1, 0),
-	Position = UDim2.new(0, 34, 0, 0),
-	BackgroundTransparency = 1,
-	Text = TITLE,
-	TextColor3 = col.text,
-	Font = Enum.Font.GothamBold,
-	TextSize = 13,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Parent = TopBar,
-})
-
-create("TextLabel", {
-	Size = UDim2.new(0, 140, 1, 0),
-	Position = UDim2.new(0, 170, 0, 0),
-	BackgroundTransparency = 1,
-	Text = CREATOR,
-	TextColor3 = col.dim,
-	Font = Enum.Font.Gotham,
-	TextSize = 11,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Parent = TopBar,
-})
-
-local SpyToggleBtn = create("TextButton", {
-	Size = UDim2.fromOffset(88, 22),
-	Position = UDim2.new(1, -200, 0.5, -11),
-	BackgroundColor3 = col.button,
-	BorderSizePixel = 0,
-	Text = "Remotes: OFF",
-	TextColor3 = col.dim,
-	Font = Enum.Font.GothamBold,
-	TextSize = 10,
-	Parent = TopBar,
-}, { corner(3) })
-
-create("TextLabel", {
-	Size = UDim2.new(0, 90, 1, 0),
-	Position = UDim2.new(1, -100, 0, 0),
-	BackgroundTransparency = 1,
-	Text = "H to hide",
-	TextColor3 = col.dim,
-	Font = Enum.Font.Gotham,
-	TextSize = 11,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	Parent = TopBar,
-})
-
-local Toast = create("TextLabel", {
-	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -12),
-	Size = UDim2.fromOffset(0, 28),
-	AutomaticSize = Enum.AutomaticSize.X,
-	BackgroundColor3 = col.panelHi,
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	Font = Enum.Font.Gotham,
-	TextSize = 12,
-	TextColor3 = col.text,
-	TextTransparency = 1,
-	Text = "",
-	ZIndex = 50,
-	Parent = Main,
-}, {
-	corner(6),
-	create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
-})
-
-local toastId = 0
-local function notify(text, color)
-	toastId += 1
-	local id = toastId
-	Toast.Text = text
-	Toast.TextColor3 = color or col.text
-	tween(Toast, 0.2, { BackgroundTransparency = 0.1, TextTransparency = 0 })
-	task.delay(2.2, function()
-		if id == toastId then
-			tween(Toast, 0.25, { BackgroundTransparency = 1, TextTransparency = 1 })
+	pcall(function()
+		if typeof(getscripts) == "function" then
+			for _, s in ipairs(getscripts()) do add(s) end
 		end
 	end)
+	pcall(function()
+		if typeof(getloadedmodules) == "function" then
+			for _, s in ipairs(getloadedmodules()) do add(s) end
+		end
+	end)
+	pcall(function()
+		for _, s in ipairs(game:GetDescendants()) do
+			if s:IsA("LuaSourceContainer") then add(s) end
+		end
+	end)
+	return list
 end
 
-local Content = create("Frame", {
-	Size = UDim2.new(1, -12, 1, -44),
-	Position = UDim2.new(0, 6, 0, 38),
-	BackgroundTransparency = 1,
-	Parent = Main,
-})
-
-local Left = create("Frame", {
-	Size = UDim2.new(0.28, -4, 1, 0),
-	BackgroundColor3 = col.panel,
-	BorderSizePixel = 0,
-	Parent = Content,
-}, { corner(3), stroke(0.5) })
-
-local ExplorerHeader = create("TextLabel", {
-	Size = UDim2.new(1, 0, 0, 26),
-	BackgroundColor3 = col.panelHi,
-	BorderSizePixel = 0,
-	Text = "  Explorer",
-	TextColor3 = col.text,
-	Font = Enum.Font.GothamBold,
-	TextSize = 12,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Parent = Left,
-}, { corner(3) })
-
-create("Frame", {
-	Size = UDim2.new(1, 0, 0, 8),
-	Position = UDim2.new(0, 0, 1, -8),
-	BackgroundColor3 = col.panelHi,
-	BorderSizePixel = 0,
-	Parent = ExplorerHeader,
-})
-
-local SearchBox = create("TextBox", {
-	Size = UDim2.new(1, -10, 0, 24),
-	Position = UDim2.new(0, 5, 0, 30),
-	BackgroundColor3 = col.button,
-	BorderSizePixel = 0,
-	PlaceholderText = "Search name / class...",
-	PlaceholderColor3 = col.dim,
-	Text = "",
-	TextColor3 = col.text,
-	Font = Enum.Font.Code,
-	TextSize = 11,
-	ClearTextOnFocus = false,
-	Parent = Left,
-}, {
-	corner(3),
-	create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
-})
-
-local ExplorerScroll = create("ScrollingFrame", {
-	Size = UDim2.new(1, -6, 1, -62),
-	Position = UDim2.new(0, 3, 0, 58),
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	ScrollBarThickness = 3,
-	ScrollBarImageColor3 = col.button,
-	CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	Parent = Left,
-}, {
-	create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
-	create("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 4) }),
-})
-
-local SearchScroll = create("ScrollingFrame", {
-	Size = UDim2.new(1, -6, 1, -62),
-	Position = UDim2.new(0, 3, 0, 58),
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	ScrollBarThickness = 3,
-	ScrollBarImageColor3 = col.button,
-	CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	Visible = false,
-	Parent = Left,
-}, {
-	create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
-	create("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 4) }),
-})
-
-local Mid = create("Frame", {
-	Size = UDim2.new(0.30, -4, 1, 0),
-	Position = UDim2.new(0.28, 4, 0, 0),
-	BackgroundColor3 = col.panel,
-	BorderSizePixel = 0,
-	Parent = Content,
-}, { corner(3), stroke(0.5) })
-
-local PropsHeader = create("TextLabel", {
-	Size = UDim2.new(1, 0, 0, 26),
-	BackgroundColor3 = col.panelHi,
-	BorderSizePixel = 0,
-	Text = "  Properties",
-	TextColor3 = col.text,
-	Font = Enum.Font.GothamBold,
-	TextSize = 12,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Parent = Mid,
-}, { corner(3) })
-
-create("Frame", {
-	Size = UDim2.new(1, 0, 0, 8),
-	Position = UDim2.new(0, 0, 1, -8),
-	BackgroundColor3 = col.panelHi,
-	BorderSizePixel = 0,
-	Parent = PropsHeader,
-})
-
-local PropsScroll = create("ScrollingFrame", {
-	Size = UDim2.new(1, -6, 1, -32),
-	Position = UDim2.new(0, 3, 0, 28),
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	ScrollBarThickness = 3,
-	ScrollBarImageColor3 = col.button,
-	CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	Parent = Mid,
-}, {
-	create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
-	create("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 4) }),
-})
-
-local Right = create("Frame", {
-	Size = UDim2.new(0.42, 0, 1, 0),
-	Position = UDim2.new(0.58, 4, 0, 0),
-	BackgroundColor3 = col.panel,
-	BorderSizePixel = 0,
-	Parent = Content,
-}, { corner(3), stroke(0.5) })
-
-local ViewerHeader = create("TextLabel", {
-	Size = UDim2.new(1, 0, 0, 26),
-	BackgroundColor3 = col.panelHi,
-	BorderSizePixel = 0,
-	Text = "  Script / Info",
-	TextColor3 = col.text,
-	Font = Enum.Font.GothamBold,
-	TextSize = 12,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Parent = Right,
-}, { corner(3) })
-
-create("Frame", {
-	Size = UDim2.new(1, 0, 0, 8),
-	Position = UDim2.new(0, 0, 1, -8),
-	BackgroundColor3 = col.panelHi,
-	BorderSizePixel = 0,
-	Parent = ViewerHeader,
-})
-
-local ViewerScroll = create("ScrollingFrame", {
-	Size = UDim2.new(1, -6, 1, -140),
-	Position = UDim2.new(0, 3, 0, 28),
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	ScrollBarThickness = 3,
-	ScrollBarImageColor3 = col.button,
-	CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	Parent = Right,
-})
-
-local ViewerText = create("TextLabel", {
-	Size = UDim2.new(1, -4, 0, 0),
-	AutomaticSize = Enum.AutomaticSize.Y,
-	BackgroundTransparency = 1,
-	Text = "Select an instance",
-	TextColor3 = col.dim,
-	Font = Enum.Font.Code,
-	TextSize = 12,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextYAlignment = Enum.TextYAlignment.Top,
-	TextWrapped = true,
-	RichText = true,
-	Parent = ViewerScroll,
-})
-
-local RemoteScroll = create("ScrollingFrame", {
-	Size = UDim2.new(1, -6, 1, -140),
-	Position = UDim2.new(0, 3, 0, 28),
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	ScrollBarThickness = 3,
-	ScrollBarImageColor3 = col.button,
-	CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	Visible = false,
-	Parent = Right,
-}, {
-	create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }),
-	create("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 4) }),
-})
-
-local Bottom = create("Frame", {
-	Size = UDim2.new(1, -6, 0, 106),
-	Position = UDim2.new(0, 3, 1, -110),
-	BackgroundTransparency = 1,
-	Parent = Right,
-})
-
-local PathBox = create("TextBox", {
-	Size = UDim2.new(1, 0, 0, 24),
-	BackgroundColor3 = col.button,
-	BorderSizePixel = 0,
-	PlaceholderText = "Path",
-	PlaceholderColor3 = col.dim,
-	Text = "",
-	TextColor3 = col.text,
-	Font = Enum.Font.Code,
-	TextSize = 11,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ClearTextOnFocus = false,
-	Parent = Bottom,
-}, {
-	corner(3),
-	create("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
-})
-
-local function smallBtn(text, xScale, xOff, parent)
-	return create("TextButton", {
-		Size = UDim2.new(0.24, -3, 0, 24),
-		Position = UDim2.new(xScale, xOff, 0, 30),
-		BackgroundColor3 = col.button,
-		BorderSizePixel = 0,
-		Text = text,
-		TextColor3 = col.text,
-		Font = Enum.Font.GothamBold,
-		TextSize = 10,
-		Parent = parent,
-	}, { corner(3) })
+H.Fn.escape = function(s)
+	return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
 
-local CopyPathBtn = smallBtn("Copy Path", 0, 0, Bottom)
-local CopySrcBtn = smallBtn("Copy Source", 0.25, 1, Bottom)
-local DumpModBtn = smallBtn("Dump Modules", 0.50, 2, Bottom)
-local ClearSpyBtn = smallBtn("Clear Spy", 0.75, 3, Bottom)
-
-local SaveObjBtn = create("TextButton", {
-	Size = UDim2.new(0.48, -2, 0, 24),
-	Position = UDim2.new(0, 0, 0, 60),
-	BackgroundColor3 = col.accent,
-	BorderSizePixel = 0,
-	Text = "Save Object",
-	TextColor3 = col.text,
-	Font = Enum.Font.GothamBold,
-	TextSize = 11,
-	Parent = Bottom,
-}, { corner(3) })
-
-local SaveFullBtn = create("TextButton", {
-	Size = UDim2.new(0.48, -2, 0, 24),
-	Position = UDim2.new(0.52, 2, 0, 60),
-	BackgroundColor3 = col.button,
-	BorderSizePixel = 0,
-	Text = "Save Full",
-	TextColor3 = col.text,
-	Font = Enum.Font.GothamBold,
-	TextSize = 11,
-	Parent = Bottom,
-}, { corner(3) })
-
-local StatusLabel = create("TextLabel", {
-	Size = UDim2.new(1, 0, 0, 14),
-	Position = UDim2.new(0, 0, 0, 90),
-	BackgroundTransparency = 1,
-	Text = "Ready",
-	TextColor3 = col.dim,
-	Font = Enum.Font.Gotham,
-	TextSize = 10,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Parent = Bottom,
-})
-
-local selectedInstance = nil
-local currentSource = ""
-local expanded = {}
-local nodeRows = {}
-local nodeBlocks = {}
-local nodeConns = {}
-local nodeMeta = {}
-local built = false
-local spyOn = false
-local spyHooked = false
-local spyLogs = 0
-local rightMode = "viewer"
-
-local function disconnectNode(inst)
-	local list = nodeConns[inst]
-	if list then
-		for _, c in ipairs(list) do pcall(function() c:Disconnect() end) end
-		nodeConns[inst] = nil
-	end
-end
-
-local function trackConn(inst, conn)
-	if not nodeConns[inst] then nodeConns[inst] = {} end
-	table.insert(nodeConns[inst], conn)
-end
-
-local function destroyNodeTree(inst)
-	if not inst then return end
-	local meta = nodeMeta[inst]
-	if meta and meta.kidsFrame then
-		for _, child in ipairs(meta.kidsFrame:GetChildren()) do
-			if child:IsA("Frame") then
-				local linked
-				for obj, blk in pairs(nodeBlocks) do
-					if blk == child then linked = obj break end
+do
+	local KW = {
+		["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true, ["elseif"] = true, ["end"] = true,
+		["false"] = true, ["for"] = true, ["function"] = true, ["if"] = true, ["in"] = true, ["local"] = true,
+		["nil"] = true, ["not"] = true, ["or"] = true, ["repeat"] = true, ["return"] = true, ["then"] = true,
+		["true"] = true, ["until"] = true, ["while"] = true, ["continue"] = true,
+	}
+	H.Fn.highlight = function(source)
+		if not source or source == "" then return "" end
+		local lines = {}
+		for line in (source .. "\n"):gmatch("(.-)\n") do
+			local out, i = {}, 1
+			while i <= #line do
+				local ch = line:sub(i, i)
+				if ch == "-" and line:sub(i, i + 1) == "--" then
+					table.insert(out, '<font color="#6A9955">' .. H.Fn.escape(line:sub(i)) .. "</font>")
+					break
+				elseif ch == '"' or ch == "'" then
+					local q, j = ch, i + 1
+					while j <= #line do
+						if line:sub(j, j) == "\\" then j += 2
+						elseif line:sub(j, j) == q then j += 1 break
+						else j += 1 end
+					end
+					table.insert(out, '<font color="#CE9178">' .. H.Fn.escape(line:sub(i, j - 1)) .. "</font>")
+					i = j
+				elseif ch:match("[%a_]") then
+					local j = i
+					while j <= #line and line:sub(j, j):match("[%w_]") do j += 1 end
+					local w = line:sub(i, j - 1)
+					if KW[w] then table.insert(out, '<font color="#569CD6">' .. w .. "</font>")
+					else table.insert(out, H.Fn.escape(w)) end
+					i = j
+				elseif ch:match("%d") then
+					local j = i
+					while j <= #line and line:sub(j, j):match("[%d%.]") do j += 1 end
+					table.insert(out, '<font color="#B5CEA8">' .. line:sub(i, j - 1) .. "</font>")
+					i = j
+				else
+					table.insert(out, H.Fn.escape(ch))
+					i += 1
 				end
-				if linked then destroyNodeTree(linked) end
 			end
+			table.insert(lines, table.concat(out))
 		end
+		return table.concat(lines, "\n")
 	end
-	disconnectNode(inst)
-	if nodeBlocks[inst] then nodeBlocks[inst]:Destroy() end
-	nodeBlocks[inst] = nil
-	nodeRows[inst] = nil
-	nodeMeta[inst] = nil
-	expanded[inst] = nil
 end
 
-local function clearProps()
+H.Fn.loadConfig()
+
+local ScreenGui = H.Fn.create("ScreenGui", {
+	Name = "Hexacompiler", ResetOnSpawn = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = true, DisplayOrder = 999,
+})
+H.Fn.mount(ScreenGui)
+
+local Main = H.Fn.create("Frame", {
+	Name = "Main", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(900, 540), BackgroundColor3 = H.Col.bg, BorderSizePixel = 0,
+	Visible = false, ClipsDescendants = true, Parent = ScreenGui,
+}, { H.Fn.corner(3), H.Fn.stroke(0.35) })
+
+local TopBar = H.Fn.create("Frame", {
+	Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = H.Col.head, BorderSizePixel = 0, Parent = Main,
+})
+
+H.Fn.create("ImageLabel", {
+	Size = UDim2.fromOffset(16, 16), Position = UDim2.new(0, 10, 0.5, -8),
+	BackgroundTransparency = 1, Image = H.Icon, Parent = TopBar,
+})
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(0, 150, 1, 0), Position = UDim2.new(0, 32, 0, 0), BackgroundTransparency = 1,
+	Text = H.Title, TextColor3 = H.Col.text, FontKind = "bold", TextSize = 13,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = TopBar,
+})
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(0, 165, 0, 0), BackgroundTransparency = 1,
+	Text = H.Creator, TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 11,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = TopBar,
+})
+
+local MinBtn = H.Fn.create("ImageButton", {
+	Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -32, 0.5, -11),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Image = H.Icons.Minimize,
+	ImageColor3 = H.Col.dim, Parent = TopBar,
+}, { H.Fn.corner(2) })
+H.Fn.hover(MinBtn, H.Col.button, H.Col.buttonHi)
+MinBtn.MouseButton1Click:Connect(function()
+	if env.__Hexacompiler and env.__Hexacompiler.Toggle then
+		env.__Hexacompiler.Toggle()
+	end
+end)
+
+local Toast = H.Fn.create("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10),
+	Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X,
+	BackgroundColor3 = H.Col.panelHi, BackgroundTransparency = 1, BorderSizePixel = 0,
+	FontKind = "ui", TextSize = 12, TextColor3 = H.Col.text, TextTransparency = 1, Text = "",
+	ZIndex = 60, Parent = Main,
+}, { H.Fn.corner(4), H.Fn.create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }) })
+
+local toastSeq = 0
+H.Fn.notify = function(msg, color)
+	toastSeq += 1
+	local id = toastSeq
+	Toast.Text = msg
+	Toast.TextColor3 = color or H.Col.text
+	H.Fn.tween(Toast, 0.15, { BackgroundTransparency = 0.08, TextTransparency = 0 })
+	task.delay(2, function()
+		if id == toastSeq then
+			H.Fn.tween(Toast, 0.2, { BackgroundTransparency = 1, TextTransparency = 1 })
+		end
+	end)
+end
+
+local TabBar = H.Fn.create("Frame", {
+	Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0, 0, 0, 32),
+	BackgroundColor3 = H.Col.tab, BorderSizePixel = 0, Parent = Main,
+})
+
+local Body = H.Fn.create("Frame", {
+	Size = UDim2.new(1, -12, 1, -68), Position = UDim2.new(0, 6, 0, 64),
+	BackgroundTransparency = 1, Parent = Main,
+})
+
+local Pages = {}
+local TabButtons = {}
+
+H.Fn.makePage = function(name)
+	local page = H.Fn.create("Frame", {
+		Name = name, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		Visible = false, Parent = Body,
+	})
+	Pages[name] = page
+	return page
+end
+
+H.Fn.switchTab = function(name)
+	H.State.Tab = name
+	for n, page in pairs(Pages) do page.Visible = (n == name) end
+	for n, btn in pairs(TabButtons) do
+		btn.BackgroundColor3 = (n == name) and H.Col.tabOn or H.Col.tab
+		btn.TextColor3 = (n == name) and H.Col.text or H.Col.dim
+	end
+end
+
+H.Fn.makeTab = function(name)
+	local btn = H.Fn.create("TextButton", {
+		Size = UDim2.fromOffset(88, 22), Position = UDim2.new(0, 8, 0.5, -11),
+		BackgroundColor3 = H.Col.tab, BorderSizePixel = 0, Text = name,
+		TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 12, Visible = true, Parent = TabBar,
+	}, { H.Fn.corner(2) })
+	TabButtons[name] = btn
+	btn.MouseButton1Click:Connect(function() H.Fn.switchTab(name) end)
+	H.Fn.hover(btn, H.Col.tab, H.Col.panelHi)
+	return btn
+end
+
+H.Fn.refreshTabs = function()
+	local order = { "Explorer" }
+	if H.State.BetaScripts then table.insert(order, "Scripts") end
+	if H.State.BetaRemotes then table.insert(order, "Remotes") end
+	table.insert(order, "Settings")
+	for name, btn in pairs(TabButtons) do
+		btn.Visible = false
+	end
+	for i, name in ipairs(order) do
+		local btn = TabButtons[name]
+		if btn then
+			btn.Visible = true
+			btn.Position = UDim2.new(0, 8 + (i - 1) * 92, 0.5, -11)
+		end
+	end
+	if H.State.Tab == "Scripts" and not H.State.BetaScripts then H.Fn.switchTab("Explorer") end
+	if H.State.Tab == "Remotes" and not H.State.BetaRemotes then H.Fn.switchTab("Explorer") end
+end
+
+H.Fn.makeTab("Explorer")
+H.Fn.makeTab("Scripts")
+H.Fn.makeTab("Remotes")
+H.Fn.makeTab("Settings")
+H.Fn.refreshTabs()
+
+local PageExplorer = H.Fn.makePage("Explorer")
+local PageScripts = H.Fn.makePage("Scripts")
+local PageRemotes = H.Fn.makePage("Remotes")
+local PageSettings = H.Fn.makePage("Settings")
+
+local Left = H.Fn.create("Frame", {
+	Size = UDim2.new(0.30, -4, 1, 0), BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, Parent = PageExplorer,
+}, { H.Fn.corner(2), H.Fn.stroke(0.55) })
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0,
+	Text = "  Explorer", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = Left,
+}, { H.Fn.corner(2) })
+
+local SearchBox = H.Fn.create("TextBox", {
+	Size = UDim2.new(1, -10, 0, 22), Position = UDim2.new(0, 5, 0, 28),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, PlaceholderText = "Filter...",
+	PlaceholderColor3 = H.Col.dim, Text = "", TextColor3 = H.Col.text, FontKind = "code", TextSize = 11,
+	ClearTextOnFocus = false, Parent = Left,
+}, { H.Fn.corner(2), H.Fn.create("UIPadding", { PaddingLeft = UDim.new(0, 6) }) })
+
+local ExplorerScroll = H.Fn.create("ScrollingFrame", {
+	Size = UDim2.new(1, -6, 1, -56), Position = UDim2.new(0, 3, 0, 54),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = Left,
+}, {
+	H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+
+local Mid = H.Fn.create("Frame", {
+	Size = UDim2.new(0.28, -4, 1, 0), Position = UDim2.new(0.30, 4, 0, 0),
+	BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, Parent = PageExplorer,
+}, { H.Fn.corner(2), H.Fn.stroke(0.55) })
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0,
+	Text = "  Properties", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = Mid,
+}, { H.Fn.corner(2) })
+
+local PropsScroll = H.Fn.create("ScrollingFrame", {
+	Size = UDim2.new(1, -6, 1, -28), Position = UDim2.new(0, 3, 0, 26),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = Mid,
+}, {
+	H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+
+local Right = H.Fn.create("Frame", {
+	Size = UDim2.new(0.42, 0, 1, 0), Position = UDim2.new(0.58, 4, 0, 0),
+	BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, Parent = PageExplorer,
+}, { H.Fn.corner(2), H.Fn.stroke(0.55) })
+
+local ViewerHeader = H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0,
+	Text = "  Viewer", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = Right,
+}, { H.Fn.corner(2) })
+
+local ViewerScroll = H.Fn.create("ScrollingFrame", {
+	Size = UDim2.new(1, -6, 1, -120), Position = UDim2.new(0, 3, 0, 26),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = Right,
+})
+
+local ViewerText = H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+	Text = "Select an instance", TextColor3 = H.Col.dim, FontKind = "code", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+	TextWrapped = true, RichText = true, Parent = ViewerScroll,
+})
+
+local Bottom = H.Fn.create("Frame", {
+	Size = UDim2.new(1, -6, 0, 90), Position = UDim2.new(0, 3, 1, -94),
+	BackgroundTransparency = 1, Parent = Right,
+})
+
+local PathBox = H.Fn.create("TextBox", {
+	Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = H.Col.button, BorderSizePixel = 0,
+	PlaceholderText = "Path", PlaceholderColor3 = H.Col.dim, Text = "", TextColor3 = H.Col.text,
+	FontKind = "code", TextSize = 11, ClearTextOnFocus = false, Parent = Bottom,
+}, { H.Fn.corner(2), H.Fn.create("UIPadding", { PaddingLeft = UDim.new(0, 6) }) })
+
+local function actionBtn(text, x, parent, accent)
+	local b = H.Fn.create("TextButton", {
+		Size = UDim2.new(0.24, -3, 0, 22), Position = UDim2.new(x, 0, 0, 28),
+		BackgroundColor3 = accent and H.Col.accent or H.Col.button, BorderSizePixel = 0,
+		Text = text, TextColor3 = H.Col.text, FontKind = "bold", TextSize = 10, Parent = parent,
+	}, { H.Fn.corner(2) })
+	H.Fn.hover(b, accent and H.Col.accent or H.Col.button, accent and Color3.fromRGB(110, 145, 255) or H.Col.buttonHi)
+	return b
+end
+
+local CopyPathBtn = actionBtn("Copy Path", 0, Bottom)
+local CopySrcBtn = actionBtn("Copy Source", 0.25, Bottom)
+local SaveObjBtn = actionBtn("Save Object", 0.50, Bottom, true)
+local SaveFullBtn = actionBtn("Save Place", 0.75, Bottom)
+
+local StatusLabel = H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 56), BackgroundTransparency = 1,
+	Text = "Ready", TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 10,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = Bottom,
+})
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0,
+	Text = "  Hidden / Server Scripts", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageScripts,
+}, { H.Fn.corner(2) })
+
+local ScriptsScroll = H.Fn.create("ScrollingFrame", {
+	Size = UDim2.new(0.42, -6, 1, -60), Position = UDim2.new(0, 4, 0, 28),
+	BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = PageScripts,
+}, {
+	H.Fn.corner(2), H.Fn.stroke(0.55),
+	H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
+	H.Fn.create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4) }),
+})
+
+local ScriptViewer = H.Fn.create("ScrollingFrame", {
+	Size = UDim2.new(0.58, -8, 1, -60), Position = UDim2.new(0.42, 4, 0, 28),
+	BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = PageScripts,
+}, { H.Fn.corner(2), H.Fn.stroke(0.55) })
+
+local ScriptViewerText = H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+	Position = UDim2.new(0, 4, 0, 4), Text = "Scan for hidden scripts", TextColor3 = H.Col.dim,
+	FontKind = "code", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, RichText = true, Parent = ScriptViewer,
+})
+
+local ScanBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(120, 24), Position = UDim2.new(0, 4, 1, -28),
+	BackgroundColor3 = H.Col.accent, BorderSizePixel = 0, Text = "Scan Memory",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 11, Parent = PageScripts,
+}, { H.Fn.corner(2) })
+H.Fn.hover(ScanBtn, H.Col.accent, Color3.fromRGB(110, 145, 255))
+
+local SaveScriptBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(120, 24), Position = UDim2.new(0, 130, 1, -28),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Save Script",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 11, Parent = PageScripts,
+}, { H.Fn.corner(2) })
+H.Fn.hover(SaveScriptBtn, H.Col.button, H.Col.buttonHi)
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0,
+	Text = "  Remote Log", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageRemotes,
+}, { H.Fn.corner(2) })
+
+local RemoteScroll = H.Fn.create("ScrollingFrame", {
+	Size = UDim2.new(1, -8, 1, -60), Position = UDim2.new(0, 4, 0, 28),
+	BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = PageRemotes,
+}, {
+	H.Fn.corner(2), H.Fn.stroke(0.55),
+	H.Fn.create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }),
+	H.Fn.create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 6) }),
+})
+
+local ClearSpyBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(100, 24), Position = UDim2.new(0, 4, 1, -28),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Clear Log",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 11, Parent = PageRemotes,
+}, { H.Fn.corner(2) })
+H.Fn.hover(ClearSpyBtn, H.Col.button, H.Col.buttonHi)
+
+local SpyStatus = H.Fn.create("TextLabel", {
+	Size = UDim2.new(0, 200, 0, 24), Position = UDim2.new(0, 110, 1, -28), BackgroundTransparency = 1,
+	Text = "Spy disabled in Settings", TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 11,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageRemotes,
+})
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0,
+	Text = "  Settings", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageSettings,
+}, { H.Fn.corner(2) })
+
+local SettingsBody = H.Fn.create("Frame", {
+	Size = UDim2.new(1, -12, 1, -36), Position = UDim2.new(0, 6, 0, 30),
+	BackgroundTransparency = 1, Parent = PageSettings,
+})
+
+local function settingsRow(y, label)
+	H.Fn.create("TextLabel", {
+		Size = UDim2.new(0.45, 0, 0, 24), Position = UDim2.new(0, 0, 0, y), BackgroundTransparency = 1,
+		Text = label, TextColor3 = H.Col.text, FontKind = "ui", TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left, Parent = SettingsBody,
+	})
+end
+
+settingsRow(8, "Theme")
+local themeOrder = { "Dark", "Midnight", "Carbon" }
+for i, name in ipairs(themeOrder) do
+	local b = H.Fn.create("TextButton", {
+		Size = UDim2.fromOffset(90, 24), Position = UDim2.new(0, 140 + (i - 1) * 98, 0, 8),
+		BackgroundColor3 = H.State.Theme == name and H.Col.accent or H.Col.button, BorderSizePixel = 0,
+		Text = name, TextColor3 = H.Col.text, FontKind = "ui", TextSize = 11, Parent = SettingsBody,
+	}, { H.Fn.corner(2) })
+	b.MouseButton1Click:Connect(function()
+		H.State.Theme = name
+		H.Col = H.Themes[name]
+		H.Fn.saveConfig()
+		H.Fn.notify("Theme: " .. name .. " (reopen UI)", H.Col.accent)
+	end)
+	H.Fn.hover(b, H.State.Theme == name and H.Col.accent or H.Col.button, H.Col.buttonHi)
+end
+
+H.Fn.makeSwitch = function(y, on)
+	local track = H.Fn.create("TextButton", {
+		Size = UDim2.fromOffset(44, 22), Position = UDim2.new(0, 140, 0, y),
+		BackgroundColor3 = on and H.Col.green or H.Col.button, BorderSizePixel = 0,
+		Text = "", AutoButtonColor = false, Parent = SettingsBody,
+	}, { H.Fn.create("UICorner", { CornerRadius = UDim.new(0.2, 0) }) })
+	local knob = H.Fn.create("Frame", {
+		Size = UDim2.fromOffset(16, 16),
+		Position = on and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8),
+		BackgroundColor3 = Color3.fromRGB(240, 240, 245), BorderSizePixel = 0, Parent = track,
+	}, { H.Fn.create("UICorner", { CornerRadius = UDim.new(0.2, 0) }) })
+	return track, knob
+end
+
+H.Fn.setSwitch = function(track, knob, on)
+	track.BackgroundColor3 = on and H.Col.green or H.Col.button
+	H.Fn.tween(knob, 0.12, {
+		Position = on and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8),
+	})
+end
+
+settingsRow(48, "Studio services only")
+H.Fn.create("ImageLabel", {
+	Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, 118, 0, 53),
+	BackgroundTransparency = 1, Image = H.Icons.Studio, Parent = SettingsBody,
+})
+local SimpleBtn, SimpleKnob = H.Fn.makeSwitch(48, H.State.Simplified)
+
+local BetaHeader = H.Fn.create("Frame", {
+	Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 0, 90),
+	BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0, Parent = SettingsBody,
+}, { H.Fn.corner(2) })
+
+H.Fn.create("ImageLabel", {
+	Size = UDim2.fromOffset(16, 16), Position = UDim2.new(0, 8, 0.5, -8),
+	BackgroundTransparency = 1, Image = H.Icons.Beta, Parent = BetaHeader,
+})
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, -30, 1, 0), Position = UDim2.new(0, 30, 0, 0), BackgroundTransparency = 1,
+	Text = "Beta features", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = BetaHeader,
+})
+
+settingsRow(124, "Memory / server scripts")
+local BetaScriptsBtn, BetaScriptsKnob = H.Fn.makeSwitch(124, H.State.BetaScripts)
+
+settingsRow(160, "Remote spy tab")
+local BetaRemotesBtn, BetaRemotesKnob = H.Fn.makeSwitch(160, H.State.BetaRemotes)
+
+settingsRow(196, "Remote spy active")
+local SpyCfgBtn, SpyKnob = H.Fn.makeSwitch(196, H.State.SpyOn and H.State.BetaRemotes)
+
+H.Fn.create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 70), Position = UDim2.new(0, 0, 0, 236), BackgroundTransparency = 1,
+	Text = "Beta options are experimental.\nStorage:\n  hexacompiler/rblxPlaces - Scripts - rbxmxObjects - Configs",
+	TextColor3 = H.Col.dim, FontKind = "code", TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = SettingsBody,
+})
+
+H.Fn.iconStyle = function(inst)
+	local cn = inst.ClassName
+	local st = H.Style[cn]
+	local color, letter = Color3.fromRGB(150, 150, 150), string.sub(cn, 1, 1)
+	if st then color, letter = st[1], st[2] end
+	local img = H.Assets[cn]
+	return { Image = (img and img ~= "") and img or nil, Color = color, Text = letter }
+end
+
+H.Fn.makeIcon = function(parent, inst, x)
+	local st = H.Fn.iconStyle(inst)
+	if st.Image then
+		H.Fn.create("ImageLabel", {
+			Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, x, 0.5, -7),
+			BackgroundTransparency = 1, Image = st.Image, Parent = parent,
+		})
+	else
+		local b = H.Fn.create("Frame", {
+			Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, x, 0.5, -7),
+			BackgroundColor3 = st.Color, BorderSizePixel = 0, Parent = parent,
+		}, { H.Fn.corner(2) })
+		H.Fn.create("TextLabel", {
+			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = st.Text,
+			TextColor3 = Color3.new(1, 1, 1), FontKind = "bold", TextSize = 9, Parent = b,
+		})
+	end
+end
+
+H.Fn.clearProps = function()
 	for _, c in ipairs(PropsScroll:GetChildren()) do
 		if c:IsA("Frame") then c:Destroy() end
 	end
 end
 
-local function createPropRow(name, value, order)
-	local row = create("Frame", {
-		Size = UDim2.new(1, -2, 0, 20),
-		BackgroundColor3 = col.button,
-		BorderSizePixel = 0,
-		LayoutOrder = order,
-		Parent = PropsScroll,
-	}, { corner(2) })
-	create("TextLabel", {
-		Size = UDim2.new(0.40, 0, 1, 0),
-		Position = UDim2.new(0, 5, 0, 0),
-		BackgroundTransparency = 1,
-		Text = name,
-		TextColor3 = col.dim,
-		Font = Enum.Font.Gotham,
-		TextSize = 10,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = row,
+H.Fn.propRow = function(name, value, order)
+	local row = H.Fn.create("Frame", {
+		Size = UDim2.new(1, -2, 0, 20), BackgroundColor3 = H.Col.button, BorderSizePixel = 0,
+		LayoutOrder = order, Parent = PropsScroll,
+	}, { H.Fn.corner(2) })
+	H.Fn.create("TextLabel", {
+		Size = UDim2.new(0.4, 0, 1, 0), Position = UDim2.new(0, 5, 0, 0), BackgroundTransparency = 1,
+		Text = name, TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 	})
-	create("TextLabel", {
-		Size = UDim2.new(0.58, -6, 1, 0),
-		Position = UDim2.new(0.40, 0, 0, 0),
-		BackgroundTransparency = 1,
-		Text = tostring(value):sub(1, 55),
-		TextColor3 = col.text,
-		Font = Enum.Font.Code,
-		TextSize = 10,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = row,
+	H.Fn.create("TextLabel", {
+		Size = UDim2.new(0.58, -6, 1, 0), Position = UDim2.new(0.4, 0, 0, 0), BackgroundTransparency = 1,
+		Text = tostring(value):sub(1, 55), TextColor3 = H.Col.text, FontKind = "code", TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 	})
 end
 
-local IMPORTANT = {
-	"Name", "ClassName", "Parent", "Archivable",
-	"Size", "Position", "CFrame", "Color", "BrickColor", "Material", "Transparency", "Anchored", "CanCollide",
-	"Text", "TextColor3", "BackgroundColor3", "Image", "ImageColor3", "Enabled", "Value",
-	"AnimationId", "SoundId", "Texture", "MeshId", "Source",
-}
-
-local function updateProperties(inst)
-	clearProps()
-	if not inst then createPropRow("—", "No selection", 0) return end
-	local order = 0
-	local function add(n, v) order += 1 createPropRow(n, v, order) end
+H.Fn.showProps = function(inst)
+	H.Fn.clearProps()
+	if not inst then H.Fn.propRow("-", "No selection", 0) return end
+	local n = 0
+	local function add(k, v) n += 1 H.Fn.propRow(k, v, n) end
 	add("Name", inst.Name)
 	add("ClassName", inst.ClassName)
 	pcall(function() add("Parent", inst.Parent and inst.Parent:GetFullName() or "nil") end)
-	for _, prop in ipairs(IMPORTANT) do
-		if prop ~= "Name" and prop ~= "ClassName" and prop ~= "Parent" then
-			local ok, val = pcall(function() return inst[prop] end)
-			if ok and val ~= nil then
-				local str = tostring(val)
-				if typeof(val) == "Instance" then str = val:GetFullName()
-				elseif typeof(val) == "Color3" then str = string.format("rgb(%d,%d,%d)", val.R * 255, val.G * 255, val.B * 255)
-				elseif typeof(val) == "Vector3" then str = string.format("%.2f, %.2f, %.2f", val.X, val.Y, val.Z)
-				elseif typeof(val) == "UDim2" then str = string.format("{%.2f,%d},{%.2f,%d}", val.X.Scale, val.X.Offset, val.Y.Scale, val.Y.Offset)
-				elseif typeof(val) == "CFrame" then local p = val.Position str = string.format("%.1f,%.1f,%.1f", p.X, p.Y, p.Z) end
-				if #str > 0 then add(prop, str) end
-			end
-		end
+	for _, p in ipairs({ "Enabled", "Value", "Text", "Image", "Anchored", "Transparency", "Source" }) do
+		local ok, val = pcall(function() return inst[p] end)
+		if ok and val ~= nil then add(p, val) end
 	end
-	for name, val in pairs(inst:GetAttributes()) do add("[A] " .. name, val) end
 end
 
-local KEYWORDS = {
-	["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true, ["elseif"] = true,
-	["end"] = true, ["false"] = true, ["for"] = true, ["function"] = true, ["if"] = true,
-	["in"] = true, ["local"] = true, ["nil"] = true, ["not"] = true, ["or"] = true,
-	["repeat"] = true, ["return"] = true, ["then"] = true, ["true"] = true, ["until"] = true,
-	["while"] = true, ["continue"] = true, ["export"] = true, ["type"] = true,
-}
-
-local function escapeRich(s) return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
-
-local function highlight(source)
-	if not source or source == "" then return "" end
-	local lines = {}
-	for line in (source .. "\n"):gmatch("(.-)\n") do
-		local out = {}
-		local i = 1
-		while i <= #line do
-			local ch = line:sub(i, i)
-			if ch == "-" and line:sub(i, i + 1) == "--" then
-				table.insert(out, '<font color="#6A9955">' .. escapeRich(line:sub(i)) .. "</font>")
-				break
-			elseif ch == '"' or ch == "'" then
-				local q, j = ch, i + 1
-				while j <= #line do
-					if line:sub(j, j) == "\\" then j += 2
-					elseif line:sub(j, j) == q then j += 1 break
-					else j += 1 end
-				end
-				table.insert(out, '<font color="#CE9178">' .. escapeRich(line:sub(i, j - 1)) .. "</font>")
-				i = j
-			elseif ch:match("[%a_]") then
-				local j = i
-				while j <= #line and line:sub(j, j):match("[%w_]") do j += 1 end
-				local word = line:sub(i, j - 1)
-				if KEYWORDS[word] then table.insert(out, '<font color="#569CD6">' .. word .. "</font>")
-				else table.insert(out, escapeRich(word)) end
-				i = j
-			elseif ch:match("%d") then
-				local j = i
-				while j <= #line and line:sub(j, j):match("[%d%.]") do j += 1 end
-				table.insert(out, '<font color="#B5CEA8">' .. line:sub(i, j - 1) .. "</font>")
-				i = j
-			else
-				table.insert(out, escapeRich(ch))
-				i += 1
-			end
-		end
-		table.insert(lines, table.concat(out))
-	end
-	return table.concat(lines, "\n")
-end
-
-local function showViewer()
-	rightMode = "viewer"
-	ViewerScroll.Visible = true
-	RemoteScroll.Visible = false
-end
-
-local function showRemotes()
-	rightMode = "remotes"
-	ViewerScroll.Visible = false
-	RemoteScroll.Visible = true
-	ViewerHeader.Text = "  Remote Spy"
-end
-
-local function updateViewer(inst)
-	showViewer()
-	currentSource = ""
+H.Fn.showViewer = function(inst)
+	H.State.Source = ""
 	if not inst then
 		ViewerText.Text = "Select an instance"
-		ViewerText.TextColor3 = col.dim
-		ViewerHeader.Text = "  Script / Info"
+		ViewerText.TextColor3 = H.Col.dim
+		ViewerHeader.Text = "  Viewer"
 		return
 	end
 	if inst:IsA("LuaSourceContainer") then
-		local source, method = smartDecompile(inst)
-		if source then
-			currentSource = source
-			ViewerText.Text = highlight(source)
-			ViewerHeader.Text = "  " .. inst.ClassName .. "  ·  " .. inst.Name .. "  [" .. method .. "]"
+		local src, method = H.Fn.smartDecompile(inst)
+		if src then
+			H.State.Source = src
+			ViewerText.Text = H.Fn.highlight(src)
+			ViewerHeader.Text = "  " .. inst.ClassName .. " - " .. inst.Name .. " [" .. method .. "]"
 		else
-			currentSource = ""
-			ViewerText.Text = "-- Source unavailable (" .. tostring(method) .. ")"
-			ViewerHeader.Text = "  " .. inst.ClassName .. "  ·  " .. inst.Name
+			ViewerText.Text = "-- unavailable (" .. tostring(method) .. ")"
+			ViewerHeader.Text = "  " .. inst.ClassName .. " - " .. inst.Name
 		end
-		ViewerText.TextColor3 = col.text
+		ViewerText.TextColor3 = H.Col.text
 	else
 		ViewerText.Text = table.concat({
 			"Name: " .. inst.Name,
 			"Class: " .. inst.ClassName,
 			"Path: " .. inst:GetFullName(),
-			"",
 			"Children: " .. #inst:GetChildren(),
-			"Descendants: " .. #inst:GetDescendants(),
 		}, "\n")
-		ViewerText.TextColor3 = col.text
+		ViewerText.TextColor3 = H.Col.text
 		ViewerHeader.Text = "  Instance Info"
 	end
 end
 
-local function selectInstance(inst)
-	selectedInstance = inst
+H.Fn.select = function(inst)
+	H.State.Selected = inst
 	if inst then PathBox.Text = inst:GetFullName() end
-	updateProperties(inst)
-	updateViewer(inst)
-	for inst2, row in pairs(nodeRows) do
+	H.Fn.showProps(inst)
+	H.Fn.showViewer(inst)
+	for obj, row in pairs(H.Rows) do
 		if row and row.Parent then
-			row.BackgroundColor3 = (inst2 == inst) and col.selected or col.panel
+			row.BackgroundColor3 = (obj == inst) and H.Col.selected or H.Col.panel
 		end
 	end
 end
 
-local function makeIcon(parent, inst, x)
-	local style = getIconStyle(inst)
-	if style.Image then
-		create("ImageLabel", {
-			Size = UDim2.fromOffset(14, 14),
-			Position = UDim2.new(0, x, 0.5, -7),
-			BackgroundTransparency = 1,
-			Image = style.Image,
-			Parent = parent,
-		})
-	else
-		local badge = create("Frame", {
-			Size = UDim2.fromOffset(14, 14),
-			Position = UDim2.new(0, x, 0.5, -7),
-			BackgroundColor3 = style.Color,
-			BorderSizePixel = 0,
-			Parent = parent,
-		}, { corner(3) })
-		create("TextLabel", {
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			Text = style.Text,
-			TextColor3 = Color3.new(1, 1, 1),
-			Font = Enum.Font.GothamBold,
-			TextSize = 9,
-			Parent = badge,
-		})
+H.Fn.disconnect = function(inst)
+	local list = H.Conns[inst]
+	if list then
+		for _, c in ipairs(list) do pcall(function() c:Disconnect() end) end
+		H.Conns[inst] = nil
 	end
 end
 
-local function createNode(inst, depth, parentFrame)
-	if not inst or nodeBlocks[inst] then return end
-	local hasChildren = false
-	pcall(function() hasChildren = #inst:GetChildren() > 0 end)
+H.Fn.track = function(inst, conn)
+	if not H.Conns[inst] then H.Conns[inst] = {} end
+	table.insert(H.Conns[inst], conn)
+end
 
-	local block = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		Parent = parentFrame,
-	}, { create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }) })
-	nodeBlocks[inst] = block
-
-	local row = create("TextButton", {
-		Size = UDim2.new(1, -2, 0, 20),
-		BackgroundColor3 = col.panel,
-		BorderSizePixel = 0,
-		Text = "",
-		AutoButtonColor = false,
-		LayoutOrder = 0,
-		Parent = block,
-	}, { corner(2) })
-	nodeRows[inst] = row
-
-	local pad = depth * 12
-	local expandBtn = create("TextButton", {
-		Size = UDim2.fromOffset(14, 14),
-		Position = UDim2.new(0, pad + 2, 0.5, -7),
-		BackgroundTransparency = 1,
-		Text = hasChildren and "▶" or " ",
-		TextColor3 = col.dim,
-		Font = Enum.Font.Gotham,
-		TextSize = 9,
-		Parent = row,
-	})
-	makeIcon(row, inst, pad + 18)
-
-	local nameLabel = create("TextLabel", {
-		Size = UDim2.new(1, -(pad + 38), 1, 0),
-		Position = UDim2.new(0, pad + 34, 0, 0),
-		BackgroundTransparency = 1,
-		Text = inst.Name,
-		TextColor3 = inst:IsA("LuaSourceContainer") and col.script or col.text,
-		Font = Enum.Font.Gotham,
-		TextSize = 11,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = row,
-	})
-
-	local kidsFrame = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		Visible = false,
-		LayoutOrder = 1,
-		Parent = block,
-	}, { create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }) })
-
-	nodeMeta[inst] = { depth = depth, expandBtn = expandBtn, kidsFrame = kidsFrame, nameLabel = nameLabel, row = row }
-
-	local function refreshExpandGlyph()
-		local count = 0
-		pcall(function() count = #inst:GetChildren() end)
-		expandBtn.Text = expanded[inst] and (count > 0 and "▼" or " ") or (count > 0 and "▶" or " ")
-	end
-
-	local function populateKids()
-		local children = {}
-		pcall(function() for _, c in ipairs(inst:GetChildren()) do table.insert(children, c) end end)
-		table.sort(children, function(a, b) return a.Name:lower() < b.Name:lower() end)
-		for _, c in ipairs(children) do createNode(c, depth + 1, kidsFrame) end
-	end
-
-	local function clearKids()
-		for _, child in ipairs(kidsFrame:GetChildren()) do
+H.Fn.destroyNode = function(inst)
+	if not inst then return end
+	local meta = H.Meta[inst]
+	if meta and meta.kids then
+		for _, child in ipairs(meta.kids:GetChildren()) do
 			if child:IsA("Frame") then
 				local linked
-				for obj, blk in pairs(nodeBlocks) do if blk == child then linked = obj break end end
-				if linked then destroyNodeTree(linked) else child:Destroy() end
+				for obj, blk in pairs(H.Blocks) do
+					if blk == child then linked = obj break end
+				end
+				if linked then H.Fn.destroyNode(linked) end
 			end
 		end
 	end
+	H.Fn.disconnect(inst)
+	if H.Blocks[inst] then H.Blocks[inst]:Destroy() end
+	H.Blocks[inst] = nil
+	H.Rows[inst] = nil
+	H.Meta[inst] = nil
+	H.Expanded[inst] = nil
+end
+
+H.Fn.createNode = function(inst, depth, parentFrame)
+	if not inst or H.Blocks[inst] then return end
+	local hasKids = false
+	pcall(function() hasKids = #inst:GetChildren() > 0 end)
+
+	local block = H.Fn.create("Frame", {
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, Parent = parentFrame,
+	}, { H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	H.Blocks[inst] = block
+
+	local row = H.Fn.create("TextButton", {
+		Size = UDim2.new(1, -2, 0, 20), BackgroundColor3 = H.Col.panel, BorderSizePixel = 0,
+		Text = "", AutoButtonColor = false, LayoutOrder = 0, Parent = block,
+	}, { H.Fn.corner(2) })
+	H.Rows[inst] = row
+
+	local pad = depth * 12
+	local exp = H.Fn.create("TextButton", {
+		Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, pad + 2, 0.5, -7),
+		BackgroundTransparency = 1, Text = hasKids and ">" or " ",
+		TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 9, Parent = row,
+	})
+	H.Fn.makeIcon(row, inst, pad + 18)
+	local nameLabel = H.Fn.create("TextLabel", {
+		Size = UDim2.new(1, -(pad + 38), 1, 0), Position = UDim2.new(0, pad + 34, 0, 0),
+		BackgroundTransparency = 1, Text = inst.Name,
+		TextColor3 = inst:IsA("LuaSourceContainer") and H.Col.script or H.Col.text,
+		FontKind = "ui", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+	})
+
+	local kids = H.Fn.create("Frame", {
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, Visible = false, LayoutOrder = 1, Parent = block,
+	}, { H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }) })
+
+	H.Meta[inst] = { depth = depth, exp = exp, kids = kids, name = nameLabel }
 
 	row.MouseEnter:Connect(function()
-		if selectedInstance ~= inst then tween(row, 0.08, { BackgroundColor3 = col.panelHi }) end
+		if H.State.Selected ~= inst then H.Fn.tween(row, 0.08, { BackgroundColor3 = H.Col.panelHi }) end
 	end)
 	row.MouseLeave:Connect(function()
-		if selectedInstance ~= inst then tween(row, 0.08, { BackgroundColor3 = col.panel }) end
+		if H.State.Selected ~= inst then H.Fn.tween(row, 0.08, { BackgroundColor3 = H.Col.panel }) end
 	end)
-	row.MouseButton1Click:Connect(function() selectInstance(inst) end)
+	row.MouseButton1Click:Connect(function() H.Fn.select(inst) end)
 
-	expandBtn.MouseButton1Click:Connect(function()
+	exp.MouseButton1Click:Connect(function()
 		local count = 0
 		pcall(function() count = #inst:GetChildren() end)
-		if count == 0 and not expanded[inst] then return end
-		if expanded[inst] then
-			expanded[inst] = false
-			expandBtn.Text = count > 0 and "▶" or " "
-			kidsFrame.Visible = false
-			clearKids()
+		if count == 0 and not H.Expanded[inst] then return end
+		if H.Expanded[inst] then
+			H.Expanded[inst] = false
+			exp.Text = count > 0 and ">" or " "
+			kids.Visible = false
+			for _, child in ipairs(kids:GetChildren()) do
+				if child:IsA("Frame") then
+					local linked
+					for obj, blk in pairs(H.Blocks) do if blk == child then linked = obj break end end
+					if linked then H.Fn.destroyNode(linked) else child:Destroy() end
+				end
+			end
 		else
-			expanded[inst] = true
-			expandBtn.Text = "▼"
-			kidsFrame.Visible = true
-			populateKids()
+			H.Expanded[inst] = true
+			exp.Text = "v"
+			kids.Visible = true
+			local children = {}
+			pcall(function() for _, c in ipairs(inst:GetChildren()) do table.insert(children, c) end end)
+			table.sort(children, function(a, b) return a.Name:lower() < b.Name:lower() end)
+			for _, c in ipairs(children) do H.Fn.createNode(c, depth + 1, kids) end
 		end
 	end)
 
-	trackConn(inst, inst:GetPropertyChangedSignal("Name"):Connect(function()
-		if nameLabel and nameLabel.Parent then nameLabel.Text = inst.Name end
-		if selectedInstance == inst then
-			PathBox.Text = inst:GetFullName()
-			updateProperties(inst)
-		end
+	H.Fn.track(inst, inst:GetPropertyChangedSignal("Name"):Connect(function()
+		if nameLabel.Parent then nameLabel.Text = inst.Name end
 	end))
-	trackConn(inst, inst.ChildAdded:Connect(function(child)
-		refreshExpandGlyph()
-		if expanded[inst] and kidsFrame.Visible then createNode(child, depth + 1, kidsFrame) end
+	H.Fn.track(inst, inst.ChildAdded:Connect(function(child)
+		local count = 0
+		pcall(function() count = #inst:GetChildren() end)
+		exp.Text = H.Expanded[inst] and "v" or (count > 0 and ">" or " ")
+		if H.Expanded[inst] and kids.Visible then H.Fn.createNode(child, depth + 1, kids) end
 	end))
-	trackConn(inst, inst.ChildRemoved:Connect(function(child)
-		refreshExpandGlyph()
-		if nodeBlocks[child] then destroyNodeTree(child) end
-		if selectedInstance == child then selectInstance(nil) end
+	H.Fn.track(inst, inst.ChildRemoved:Connect(function(child)
+		if H.Blocks[child] then H.Fn.destroyNode(child) end
+		if H.State.Selected == child then H.Fn.select(nil) end
 	end))
-	trackConn(inst, inst.AncestryChanged:Connect(function(_, parent)
+	H.Fn.track(inst, inst.AncestryChanged:Connect(function(_, parent)
 		if parent == nil then
-			if selectedInstance == inst then selectInstance(nil) end
-			destroyNodeTree(inst)
+			if H.State.Selected == inst then H.Fn.select(nil) end
+			H.Fn.destroyNode(inst)
 		end
 	end))
 end
 
-local function buildRoots()
-	for inst in pairs(nodeConns) do disconnectNode(inst) end
-	for _, child in ipairs(ExplorerScroll:GetChildren()) do
-		if child:IsA("Frame") then child:Destroy() end
+H.Fn.buildRoots = function()
+	for inst in pairs(H.Conns) do H.Fn.disconnect(inst) end
+	for _, c in ipairs(ExplorerScroll:GetChildren()) do
+		if c:IsA("Frame") then c:Destroy() end
 	end
-	nodeRows, nodeBlocks, nodeMeta, nodeConns, expanded = {}, {}, {}, {}, {}
+	H.Rows, H.Blocks, H.Meta, H.Conns, H.Expanded = {}, {}, {}, {}, {}
 
-	local serviceNames = {
-		"Workspace", "Players", "Lighting", "MaterialService", "ReplicatedFirst", "ReplicatedStorage",
-		"ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer", "Teams",
-		"SoundService", "TextChatService", "Chat", "VoiceChatService", "LocalizationService", "TestService",
-		"PathfindingService", "CollectionService", "HttpService", "InsertService", "MarketplaceService",
-		"RunService", "UserInputService", "GuiService", "CoreGui", "Stats", "TweenService", "Debris",
-		"LogService", "ScriptContext", "ContentProvider", "ProximityPromptService", "SocialService",
-		"PhysicsService", "ContextActionService",
-	}
-	local seen, roots = {}, {}
+	local roots, seen = {}, {}
 	local function add(inst)
 		if inst and not seen[inst] then seen[inst] = true table.insert(roots, inst) end
 	end
-	add(workspace)
-	for _, name in ipairs(serviceNames) do pcall(function() add(game:GetService(name)) end) end
-	pcall(function()
-		for _, child in ipairs(game:GetChildren()) do add(child) end
-	end)
+
+	if H.State.Simplified then
+		for _, name in ipairs(H.StudioRoots) do
+			pcall(function() add(game:GetService(name)) end)
+		end
+		add(workspace)
+	else
+		add(workspace)
+		pcall(function()
+			for _, child in ipairs(game:GetChildren()) do add(child) end
+		end)
+	end
+
 	table.sort(roots, function(a, b)
 		local order = {
 			Workspace = 1, Players = 2, Lighting = 3, MaterialService = 4,
-			ReplicatedFirst = 5, ReplicatedStorage = 6, ServerScriptService = 7, ServerStorage = 8,
-			StarterGui = 9, StarterPack = 10, StarterPlayer = 11, Teams = 12,
-			SoundService = 13, TextChatService = 14, Chat = 15,
+			ReplicatedFirst = 5, ReplicatedStorage = 6, ServerScriptService = 7,
+			ServerStorage = 8, StarterGui = 9, StarterPack = 10, StarterPlayer = 11, Teams = 12,
 		}
-		local oa = order[a.ClassName] or order[a.Name] or 100
-		local ob = order[b.ClassName] or order[b.Name] or 100
+		local oa = order[a.Name] or order[a.ClassName] or 50
+		local ob = order[b.Name] or order[b.ClassName] or 50
 		if oa ~= ob then return oa < ob end
 		return a.Name:lower() < b.Name:lower()
 	end)
-	for _, root in ipairs(roots) do createNode(root, 0, ExplorerScroll) end
-	trackConn(game, game.ChildAdded:Connect(function(child)
-		if not nodeBlocks[child] then createNode(child, 0, ExplorerScroll) end
-	end))
-	built = true
+
+	for _, root in ipairs(roots) do H.Fn.createNode(root, 0, ExplorerScroll) end
+	H.State.Built = true
 end
 
-local function runSearch(query)
-	for _, c in ipairs(SearchScroll:GetChildren()) do
+H.Fn.scanScripts = function()
+	for _, c in ipairs(ScriptsScroll:GetChildren()) do
 		if c:IsA("TextButton") then c:Destroy() end
 	end
-	query = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-	if query == "" then
-		SearchScroll.Visible = false
-		ExplorerScroll.Visible = true
-		return
-	end
-	ExplorerScroll.Visible = false
-	SearchScroll.Visible = true
-	local results, n = {}, 0
-	local function scan(root)
-		pcall(function()
-			for _, d in ipairs(root:GetDescendants()) do
-				if n >= 200 then return end
-				local name, cn = d.Name:lower(), d.ClassName:lower()
-				if name:find(query, 1, true) or cn:find(query, 1, true) then
-					table.insert(results, d)
-					n += 1
-				end
+	local list = H.Fn.collectHiddenScripts()
+	table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
+	for i, s in ipairs(list) do
+		local parentName = "?"
+		pcall(function() parentName = s.Parent and s.Parent.Name or "nil" end)
+		local btn = H.Fn.create("TextButton", {
+			Size = UDim2.new(1, -8, 0, 22), BackgroundColor3 = H.Col.button, BorderSizePixel = 0,
+			Text = "", AutoButtonColor = false, LayoutOrder = i, Parent = ScriptsScroll,
+		}, { H.Fn.corner(2) })
+		H.Fn.create("TextLabel", {
+			Size = UDim2.new(1, -8, 1, 0), Position = UDim2.new(0, 6, 0, 0), BackgroundTransparency = 1,
+			Text = s.ClassName .. "  " .. s.Name .. "  [" .. parentName .. "]",
+			TextColor3 = H.Col.script, FontKind = "ui", TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = btn,
+		})
+		btn.MouseButton1Click:Connect(function()
+			H.Fn.select(s)
+			local src, method = H.Fn.smartDecompile(s)
+			if src then
+				H.State.Source = src
+				ScriptViewerText.Text = H.Fn.highlight(src)
+				ScriptViewerText.TextColor3 = H.Col.text
+			else
+				ScriptViewerText.Text = "-- cannot decompile (" .. tostring(method) .. ")\n-- Parent: " .. parentName
+				ScriptViewerText.TextColor3 = H.Col.dim
 			end
 		end)
+		H.Fn.hover(btn, H.Col.button, H.Col.buttonHi)
 	end
-	for _, svc in ipairs({ workspace, game:GetService("Players"), game:GetService("ReplicatedStorage"),
-		game:GetService("ReplicatedFirst"), game:GetService("StarterGui"), game:GetService("StarterPlayer"),
-		game:GetService("Lighting"), game:GetService("Teams") }) do
-		if svc then
-			local name, cn = svc.Name:lower(), svc.ClassName:lower()
-			if name:find(query, 1, true) or cn:find(query, 1, true) then
-				table.insert(results, svc)
-			end
-			scan(svc)
-		end
-	end
-	for i, inst in ipairs(results) do
-		local btn = create("TextButton", {
-			Size = UDim2.new(1, -2, 0, 22),
-			BackgroundColor3 = col.panel,
-			BorderSizePixel = 0,
-			Text = "",
-			AutoButtonColor = false,
-			LayoutOrder = i,
-			Parent = SearchScroll,
-		}, { corner(2) })
-		makeIcon(btn, inst, 4)
-		create("TextLabel", {
-			Size = UDim2.new(1, -24, 1, 0),
-			Position = UDim2.new(0, 22, 0, 0),
-			BackgroundTransparency = 1,
-			Text = inst.ClassName .. "  " .. inst.Name,
-			TextColor3 = inst:IsA("LuaSourceContainer") and col.script or col.text,
-			Font = Enum.Font.Gotham,
-			TextSize = 11,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Parent = btn,
-		})
-		btn.MouseButton1Click:Connect(function() selectInstance(inst) end)
-		btn.MouseEnter:Connect(function() tween(btn, 0.08, { BackgroundColor3 = col.panelHi }) end)
-		btn.MouseLeave:Connect(function() tween(btn, 0.08, { BackgroundColor3 = col.panel }) end)
-	end
-	if #results == 0 then
-		create("TextLabel", {
-			Size = UDim2.new(1, 0, 0, 22),
-			BackgroundTransparency = 1,
-			Text = "  No results",
-			TextColor3 = col.dim,
-			Font = Enum.Font.Gotham,
-			TextSize = 11,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Parent = SearchScroll,
-		})
-	end
+	H.Fn.notify("Found " .. #list .. " scripts", H.Col.green)
+	ScriptViewerText.Text = "Found " .. #list .. " scripts in memory.\nSelect one to decompile."
 end
 
-SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	runSearch(SearchBox.Text)
+ScanBtn.MouseButton1Click:Connect(H.Fn.scanScripts)
+
+SaveScriptBtn.MouseButton1Click:Connect(function()
+	if H.State.Source == "" then H.Fn.notify("No source", H.Col.red) return end
+	H.Fn.ensureFolders()
+	local name = (H.State.Selected and H.State.Selected.Name or "script"):gsub("[^%w%-_]", "_")
+	local path = H.Folders.Scripts .. "/" .. name .. ".lua"
+	if typeof(writefile) == "function" then
+		pcall(writefile, path, H.State.Source)
+		H.Fn.notify("Saved " .. path, H.Col.green)
+	else
+		H.Fn.notify("writefile unavailable", H.Col.red)
+	end
 end)
 
-local function addSpyLog(kind, remote, args)
-	if not spyOn then return end
-	spyLogs += 1
-	if spyLogs > 150 then
-		for _, c in ipairs(RemoteScroll:GetChildren()) do
-			if c:IsA("TextLabel") then c:Destroy() break end
-		end
-	end
+H.Fn.addSpyLog = function(kind, remote, args)
+	if not H.State.SpyOn then return end
+	H.State.SpyLogs += 1
 	local argStr = ""
 	pcall(function()
 		local parts = {}
 		for i, a in ipairs(args or {}) do
-			local t = typeof(a)
-			if t == "Instance" then parts[i] = a:GetFullName()
-			elseif t == "string" then parts[i] = '"' .. a:sub(1, 40) .. '"'
-			else parts[i] = tostring(a):sub(1, 40) end
+			if typeof(a) == "Instance" then parts[i] = a:GetFullName()
+			elseif typeof(a) == "string" then parts[i] = '"' .. a:sub(1, 36) .. '"'
+			else parts[i] = tostring(a):sub(1, 36) end
 		end
 		argStr = table.concat(parts, ", ")
 	end)
 	local name = "?"
 	pcall(function() name = remote:GetFullName() end)
-	local line = string.format("[%s] %s(%s)", kind, name, argStr)
-	create("TextLabel", {
-		Size = UDim2.new(1, -4, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		Text = line,
-		TextColor3 = kind == "FireServer" and col.yellow or col.text,
-		Font = Enum.Font.Code,
-		TextSize = 11,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = true,
-		LayoutOrder = spyLogs,
-		Parent = RemoteScroll,
+	H.Fn.create("TextLabel", {
+		Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+		Text = string.format("[%s] %s(%s)", kind, name, argStr),
+		TextColor3 = kind == "FireServer" and H.Col.yellow or H.Col.text,
+		FontKind = "code", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true, LayoutOrder = H.State.SpyLogs, Parent = RemoteScroll,
 	})
 end
 
-local function ensureSpyHook()
-	if spyHooked then return true end
+H.Fn.ensureSpy = function()
+	if H.State.SpyHooked then return true end
+	if typeof(getrawmetatable) ~= "function" or typeof(getnamecallmethod) ~= "function" then
+		return false
+	end
 	local ok = pcall(function()
 		local mt = getrawmetatable(game)
+		if not mt or not mt.__namecall then error("no namecall") end
 		local old = mt.__namecall
+		local wrap = function(fn)
+			if typeof(newcclosure) == "function" then return newcclosure(fn) end
+			return fn
+		end
 		if typeof(setreadonly) == "function" then setreadonly(mt, false) end
-		mt.__namecall = newcclosure(function(self, ...)
+		mt.__namecall = wrap(function(self, ...)
 			local method = getnamecallmethod()
-			if spyOn and typeof(self) == "Instance" then
+			if H.State.SpyOn and typeof(self) == "Instance" then
 				if method == "FireServer" or method == "InvokeServer" or method == "FireClient" or method == "InvokeClient" then
 					local args = { ... }
-					task.defer(addSpyLog, method, self, args)
+					task.defer(H.Fn.addSpyLog, method, self, args)
 				end
 			end
 			return old(self, ...)
 		end)
 		if typeof(setreadonly) == "function" then setreadonly(mt, true) end
 	end)
-	if ok then
-		spyHooked = true
-		return true
-	end
-	ok = pcall(function()
-		local oldFire = Instance.new("RemoteEvent").FireServer
-		local oldInvoke = Instance.new("RemoteFunction").InvokeServer
-	end)
-	return spyHooked
+	if ok then H.State.SpyHooked = true end
+	return H.State.SpyHooked
 end
 
-SpyToggleBtn.MouseButton1Click:Connect(function()
-	if not spyOn then
-		if ensureSpyHook() then
-			spyOn = true
-			SpyToggleBtn.Text = "Remotes: ON"
-			SpyToggleBtn.TextColor3 = col.green
-			showRemotes()
-			notify("Remote spy ON", col.green)
+SimpleBtn.MouseButton1Click:Connect(function()
+	H.State.Simplified = not H.State.Simplified
+	H.Fn.setSwitch(SimpleBtn, SimpleKnob, H.State.Simplified)
+	H.Fn.saveConfig()
+	H.Fn.buildRoots()
+	H.Fn.notify(H.State.Simplified and "Studio services" or "All services", H.Col.accent)
+end)
+
+BetaScriptsBtn.MouseButton1Click:Connect(function()
+	H.State.BetaScripts = not H.State.BetaScripts
+	H.Fn.setSwitch(BetaScriptsBtn, BetaScriptsKnob, H.State.BetaScripts)
+	H.Fn.refreshTabs()
+	H.Fn.saveConfig()
+	H.Fn.notify(H.State.BetaScripts and "Scripts tab enabled" or "Scripts tab disabled", H.Col.accent)
+end)
+
+BetaRemotesBtn.MouseButton1Click:Connect(function()
+	H.State.BetaRemotes = not H.State.BetaRemotes
+	H.Fn.setSwitch(BetaRemotesBtn, BetaRemotesKnob, H.State.BetaRemotes)
+	if not H.State.BetaRemotes then
+		H.State.SpyOn = false
+		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, false)
+		SpyStatus.Text = "Spy disabled in Settings"
+		SpyStatus.TextColor3 = H.Col.dim
+	end
+	H.Fn.refreshTabs()
+	H.Fn.saveConfig()
+	H.Fn.notify(H.State.BetaRemotes and "Remotes tab enabled" or "Remotes tab disabled", H.Col.accent)
+end)
+
+SpyCfgBtn.MouseButton1Click:Connect(function()
+	if not H.State.BetaRemotes then
+		H.Fn.notify("Enable Remote spy tab (Beta) first", H.Col.yellow)
+		return
+	end
+	if not H.State.SpyOn then
+		if H.Fn.ensureSpy() then
+			H.State.SpyOn = true
+			H.Fn.setSwitch(SpyCfgBtn, SpyKnob, true)
+			SpyStatus.Text = "Spy active"
+			SpyStatus.TextColor3 = H.Col.green
+			H.Fn.saveConfig()
+			H.Fn.notify("Remote spy ON", H.Col.green)
 		else
-			notify("Hook failed (executor)", col.red)
+			H.Fn.notify("Hook failed", H.Col.red)
 		end
 	else
-		spyOn = false
-		SpyToggleBtn.Text = "Remotes: OFF"
-		SpyToggleBtn.TextColor3 = col.dim
-		showViewer()
-		if selectedInstance then updateViewer(selectedInstance) end
-		notify("Remote spy OFF", col.dim)
+		H.State.SpyOn = false
+		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, false)
+		SpyStatus.Text = "Spy disabled in Settings"
+		SpyStatus.TextColor3 = H.Col.dim
+		H.Fn.saveConfig()
+		H.Fn.notify("Remote spy OFF", H.Col.dim)
 	end
 end)
 
@@ -1350,88 +1379,37 @@ ClearSpyBtn.MouseButton1Click:Connect(function()
 	for _, c in ipairs(RemoteScroll:GetChildren()) do
 		if c:IsA("TextLabel") then c:Destroy() end
 	end
-	spyLogs = 0
-	notify("Spy cleared", col.dim)
+	H.State.SpyLogs = 0
 end)
 
 CopyPathBtn.MouseButton1Click:Connect(function()
-	local path = selectedInstance and selectedInstance:GetFullName() or PathBox.Text
-	if path == "" then notify("No path", col.red) return end
-	if clipboard(path) then notify("Path copied", col.green) else notify("No clipboard API", col.red) end
+	local path = H.State.Selected and H.State.Selected:GetFullName() or PathBox.Text
+	if path == "" then H.Fn.notify("No path", H.Col.red) return end
+	if H.Fn.clipboard(path) then H.Fn.notify("Path copied", H.Col.green) else H.Fn.notify("No clipboard", H.Col.red) end
 end)
 
 CopySrcBtn.MouseButton1Click:Connect(function()
-	if currentSource == "" and selectedInstance and selectedInstance:IsA("LuaSourceContainer") then
-		local src = smartDecompile(selectedInstance)
-		currentSource = src or ""
+	if H.State.Source == "" and H.State.Selected then
+		local src = H.Fn.smartDecompile(H.State.Selected)
+		H.State.Source = src or ""
 	end
-	if currentSource == "" then notify("No source", col.red) return end
-	if clipboard(currentSource) then notify("Source copied", col.green) else notify("No clipboard API", col.red) end
+	if H.State.Source == "" then H.Fn.notify("No source", H.Col.red) return end
+	if H.Fn.clipboard(H.State.Source) then H.Fn.notify("Source copied", H.Col.green) else H.Fn.notify("No clipboard", H.Col.red) end
 end)
 
-DumpModBtn.MouseButton1Click:Connect(function()
-	if not selectedInstance or not selectedInstance:IsA("LuaSourceContainer") then
-		notify("Select a script", col.red)
-		return
-	end
-	local source = currentSource
-	if source == "" then source = smartDecompile(selectedInstance) or "" end
-	local reqs = findRequires(source)
-	local lines = { "-- Module dump for " .. selectedInstance:GetFullName(), "-- Requires found: " .. #reqs, "" }
-	local visited = {}
-	local function dumpOne(modInst, depth)
-		if not modInst or visited[modInst] then return end
-		visited[modInst] = true
-		local src = select(1, smartDecompile(modInst)) or "-- unavailable"
-		table.insert(lines, string.rep("--", depth) .. " [" .. modInst.ClassName .. "] " .. modInst:GetFullName())
-		table.insert(lines, src)
-		table.insert(lines, "")
-		for _, r in ipairs(findRequires(src)) do
-			local resolved = resolveRequire(r, modInst)
-			if resolved and resolved:IsA("LuaSourceContainer") then
-				dumpOne(resolved, depth + 1)
-			else
-				table.insert(lines, string.rep("--", depth + 1) .. " unresolved: " .. tostring(r))
-			end
-		end
-	end
-	dumpOne(selectedInstance, 0)
-	for _, r in ipairs(reqs) do
-		local resolved = resolveRequire(r, selectedInstance)
-		if resolved and resolved:IsA("LuaSourceContainer") then
-			dumpOne(resolved, 1)
-		else
-			table.insert(lines, "-- unresolved require: " .. tostring(r))
-		end
-	end
-	local out = table.concat(lines, "\n")
-	currentSource = out
-	ViewerText.Text = highlight(out)
-	ViewerHeader.Text = "  Module Dump  ·  " .. selectedInstance.Name
-	showViewer()
-	if clipboard(out) then notify("Modules dumped + copied", col.green)
-	else notify("Modules dumped", col.green) end
-	pcall(function()
-		if not isfolder("hexacompiler") then makefolder("hexacompiler") end
-		writefile("hexacompiler/dump_" .. selectedInstance.Name .. ".lua", out)
-	end)
-end)
-
-local saveinstance, saveLoaded = nil, false
-local function loadSaveInstance()
+local saveinstance, saveLoaded
+H.Fn.loadSave = function()
 	if saveLoaded then return true end
-	local sources = {
+	local urls = {
 		"https://codeberg.org/phoriah/UniversalSynSaveInstance/raw/branch/main/saveinstance.luau",
 		"https://raw.githubusercontent.com/rbxlx/UniversalSynSaveInstance/main/saveinstance.luau",
 	}
-	for _, url in ipairs(sources) do
-		local success, result = pcall(function()
-			local src = game:HttpGet(url, true)
-			local fn = loadstring(src)
-			return fn()
+	for _, url in ipairs(urls) do
+		local ok, res = pcall(function()
+			return loadstring(game:HttpGet(url, true))()
 		end)
-		if success and type(result) == "function" then
-			saveinstance = result
+		if ok and type(res) == "function" then
+			saveinstance = res
 			saveLoaded = true
 			return true
 		end
@@ -1439,124 +1417,106 @@ local function loadSaveInstance()
 	return false
 end
 
-pcall(function()
-	if not isfolder("hexacompiler") then makefolder("hexacompiler") end
-end)
-
-local function doSave(obj, isFull)
-	StatusLabel.Text = "Loading..."
-	StatusLabel.TextColor3 = col.yellow
-	notify("Loading SaveInstance...", col.yellow)
-	if not loadSaveInstance() then
-		StatusLabel.Text = "Load failed"
-		StatusLabel.TextColor3 = col.red
-		notify("SaveInstance failed", col.red)
+H.Fn.doSave = function(obj, isPlace)
+	StatusLabel.Text = "Saving..."
+	StatusLabel.TextColor3 = H.Col.yellow
+	if not H.Fn.loadSave() then
+		StatusLabel.Text = "SaveInstance failed"
+		StatusLabel.TextColor3 = H.Col.red
 		return
 	end
-	StatusLabel.Text = "Saving..."
-	local fileName = isFull and ("Place_" .. tostring(game.PlaceId)) or ((obj and obj.Name or "Object"):gsub("[^%w%-_]", "_"))
-	local fullPath = "hexacompiler/" .. fileName
+	H.Fn.ensureFolders()
+	local folder = isPlace and H.Folders.Places or H.Folders.Objects
+	local fileName = isPlace and ("Place_" .. tostring(game.PlaceId)) or ((obj and obj.Name or "Object"):gsub("[^%w%-_]", "_"))
+	local path = folder .. "/" .. fileName
 	local ok, err = pcall(function()
-		if isFull then
-			saveinstance({ FilePath = fullPath, noscripts = true, Decompile = false, ShowStatus = false })
+		if isPlace then
+			saveinstance({ FilePath = path, noscripts = true, Decompile = false, ShowStatus = false })
 		else
-			saveinstance({ Object = obj, IsModel = true, FilePath = fullPath, noscripts = true, Decompile = false, ShowStatus = false })
+			saveinstance({ Object = obj, IsModel = true, FilePath = path, noscripts = true, Decompile = false, ShowStatus = false })
 		end
 	end)
 	if ok then
-		StatusLabel.Text = "Saved: " .. fileName .. ".rbxmx"
-		StatusLabel.TextColor3 = col.green
-		notify("Saved " .. fileName .. ".rbxmx", col.green)
+		StatusLabel.Text = "Saved: " .. fileName
+		StatusLabel.TextColor3 = H.Col.green
+		H.Fn.notify("Saved " .. path, H.Col.green)
 	else
 		StatusLabel.Text = "Error"
-		StatusLabel.TextColor3 = col.red
-		notify("Error saving", col.red)
+		StatusLabel.TextColor3 = H.Col.red
 		warn("[hexacompiler]", err)
 	end
 end
 
 SaveObjBtn.MouseButton1Click:Connect(function()
-	local obj = selectedInstance
-	if not obj then
-		local path = PathBox.Text:gsub("^%s*(.-)%s*$", "%1")
-		if path ~= "" then
-			local ok, result = pcall(function()
-				local current = game
-				for part in path:gmatch("[^%.]+") do current = current[part] end
-				return current
-			end)
-			if ok and typeof(result) == "Instance" then obj = result end
-		end
-	end
-	if not obj then
-		notify("No object selected", col.red)
-		return
-	end
-	task.spawn(doSave, obj, false)
+	if not H.State.Selected then H.Fn.notify("No selection", H.Col.red) return end
+	task.spawn(H.Fn.doSave, H.State.Selected, false)
 end)
 
 SaveFullBtn.MouseButton1Click:Connect(function()
-	task.spawn(doSave, nil, true)
+	task.spawn(H.Fn.doSave, nil, true)
 end)
 
-SaveObjBtn.MouseEnter:Connect(function() tween(SaveObjBtn, 0.12, { BackgroundColor3 = Color3.fromRGB(110, 150, 255) }) end)
-SaveObjBtn.MouseLeave:Connect(function() tween(SaveObjBtn, 0.12, { BackgroundColor3 = col.accent }) end)
-SaveFullBtn.MouseEnter:Connect(function() tween(SaveFullBtn, 0.12, { BackgroundColor3 = col.buttonHi }) end)
-SaveFullBtn.MouseLeave:Connect(function() tween(SaveFullBtn, 0.12, { BackgroundColor3 = col.button }) end)
-
 do
-	local dragging, dragStart, startPos
+	local drag, start, pos
 	TopBar.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = Main.Position
+			drag, start, pos = true, input.Position, Main.Position
 			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then dragging = false end
+				if input.UserInputState == Enum.UserInputState.End then drag = false end
 			end)
 		end
 	end)
-	bind(UserInputService.InputChanged, function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local d = input.Position - dragStart
-			Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+	H.Fn.bind(UserInputService.InputChanged, function(input)
+		if drag and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local d = input.Position - start
+			Main.Position = UDim2.new(pos.X.Scale, pos.X.Offset + d.X, pos.Y.Scale, pos.Y.Offset + d.Y)
 		end
 	end)
 end
 
 local UI = {}
-local isOpen = false
 
 function UI.Toggle()
-	if isOpen then
-		isOpen = false
-		Main.Visible = false
-		notify("Hidden (H to show)", col.dim)
-	else
-		isOpen = true
-		Main.Visible = true
-		if not built then buildRoots() end
+	H.State.Open = not H.State.Open
+	Main.Visible = H.State.Open
+	if H.State.Open and not H.State.Built then
+		H.Fn.buildRoots()
+	end
+	if not H.State.Open then
+		H.Fn.notify("Hidden", H.Col.dim)
 	end
 end
 
 function UI.Destroy()
-	spyOn = false
-	for _, c in ipairs(connections) do c:Disconnect() end
-	for inst in pairs(nodeConns) do disconnectNode(inst) end
+	H.State.SpyOn = false
+	for _, c in ipairs(H.Global) do c:Disconnect() end
+	for inst in pairs(H.Conns) do H.Fn.disconnect(inst) end
 	ScreenGui:Destroy()
 	env.__Hexacompiler = nil
 end
 
-bind(UserInputService.InputBegan, function(input, gpe)
-	if not gpe and input.KeyCode == TOGGLE_KEY then
-		UI.Toggle()
-	end
+H.Fn.bind(UserInputService.InputBegan, function(input, gpe)
+	if not gpe and input.KeyCode == H.ToggleKey then UI.Toggle() end
 end)
 
+if H.State.SpyOn then
+	task.defer(function()
+		if H.Fn.ensureSpy() then
+			SpyStatus.Text = "Spy active"
+			SpyStatus.TextColor3 = H.Col.green
+		end
+	end)
+end
+
 env.__Hexacompiler = UI
-UI.Toggle()
-if codeFont then
-	notify("Hexacompiler loaded · JetBrains OK", col.green)
+local okInit, errInit = pcall(function()
+	H.Fn.switchTab("Explorer")
+	UI.Toggle()
+end)
+if okInit then
+	print("[hexacompiler] ready")
+	H.Fn.notify("Hexacompiler ready", H.Col.green)
 else
-	notify("Hexacompiler loaded · font fallback", col.yellow)
+	warn("[hexacompiler] init error:", errInit)
+	print("[hexacompiler] init error:", errInit)
 end
