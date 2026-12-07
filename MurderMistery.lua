@@ -220,6 +220,7 @@ local AimbotSettings = {
     MM2LockOn = false, MM2Smooth = 8, MM2Range = 500, MM2Target = "Head",
     TriggerBot = false, TriggerRange = 150, AutoFire = false, WallCheck = true,
     FOVCircle = false, FOVRadius = 120, AutoKillMurderer = false,
+    KillAura = false, KillAuraRange = 22,
 }
 local VisualSettings = {
     MM2ESP = false, OGESP = false, NameTags = false,
@@ -335,6 +336,7 @@ local S = {
     lastCollectTime = 0,
     lastCamUpdate = 0,
     autoKillAll = false, killAllTask = nil,
+    killAuraConn = nil,
     ultraOptActive = false,
     savedLighting = nil,
     savedLightingEffects = nil,
@@ -1622,26 +1624,28 @@ end
 pcall(function()
     if type(hookmetamethod) == "function" and type(getnamecallmethod) == "function" then
         local oldNamecall
+        local checkcaller = type(checkcaller) == "function" and checkcaller or function() return false end
         local hookFn = function(self, ...)
             local method = getnamecallmethod()
             if method == "FireServer" and typeof(self) == "Instance" and self:IsA("RemoteEvent") then
-                local rName = self.Name and self.Name:lower() or ""
-                if rName:find("knife", 1, true) or rName:find("stab", 1, true) or rName:find("touch", 1, true) then
+                -- Never touch knife/stab/touch remotes (prevents the "expects string / Instance" spam on many maps)
+                local rName = (self.Name and self.Name:lower()) or ""
+                if rName:find("knife", 1, true) or rName:find("stab", 1, true) or rName:find("touch", 1, true) or rName:find("hit", 1, true) then
                     return oldNamecall(self, ...)
                 end
-                if MiscSettings.SilentAim and F.isGunShootRemote(self) then
+                if MiscSettings.SilentAim and not checkcaller() and F.isGunShootRemote(self) then
                     if not F.shouldWaitForCoins() then
                         local murderer = F.getMurdererCached()
                         if F.isTargetSafe(murderer) then
                             local targetPart = F.getMM2TargetPart(murderer.Character)
                             if targetPart then
                                 local myHRP = F.getHRP()
-                                local origin = (myHRP and myHRP.Position) or workspace.CurrentCamera.CFrame.Position
-                                if F.isVisibleForShot(origin, targetPart.Position, murderer.Character, murderer) then
+                                local origin = (myHRP and myHRP.Position) or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position)
+                                if origin and F.isVisibleForShot(origin, targetPart.Position, murderer.Character, murderer) then
                                     local newTarget = F.predictAim(targetPart)
                                     if newTarget then
                                         local args = table.pack(...)
-                                        for i = 2, math.min(5, args.n) do
+                                        for i = 1, math.min(6, args.n) do
                                             if typeof(args[i]) == "CFrame" then
                                                 args[i] = newTarget
                                                 break
@@ -3886,17 +3890,39 @@ function F.findKnifeRemotes()
     local knife = F.getLocalKnife()
     if not knife then
         F.equipKnife()
-        task.wait(0.15)
+        task.wait(0.12)
         knife = F.getLocalKnife()
     end
     if not knife then return nil, nil, nil, nil end
-    local events = knife:FindFirstChild("Events")
+    local events = knife:FindFirstChild("Events") or knife:FindFirstChild("RemoteEvents") or knife
     local handle = knife:FindFirstChild("Handle")
-    if not events then return knife, nil, nil, handle end
-    return knife, events:FindFirstChild("KnifeStabbed"), events:FindFirstChild("HandleTouched"), handle
+    local stabEv = events and (events:FindFirstChild("KnifeStabbed") or events:FindFirstChild("Stab") or events:FindFirstChild("KnifeHit"))
+    local touchEv = events and (events:FindFirstChild("HandleTouched") or events:FindFirstChild("Touched") or events:FindFirstChild("KnifeTouched"))
+    return knife, stabEv, touchEv, handle
 end
 
-function F.serverKillAllTick()
+-- Safe multi-signature fire for knife remotes (avoids "expects string got Instance" on many maps/executors)
+function F.safeKnifeFire(remote, target)
+    if not remote then return end
+    pcall(function() remote:FireServer() end)
+    if not target then return end
+    pcall(function() remote:FireServer(target) end)
+    if typeof(target) == "Instance" then
+        pcall(function() remote:FireServer(target.Name) end)
+        if target:IsA("BasePart") then
+            pcall(function() remote:FireServer(target.Position) end)
+            pcall(function() remote:FireServer(CFrame.new(target.Position)) end)
+        end
+        local plr = Players:GetPlayerFromCharacter(target.Parent)
+        if plr then
+            pcall(function() remote:FireServer(plr) end)
+            pcall(function() remote:FireServer(plr.UserId) end)
+            pcall(function() remote:FireServer(plr.Name) end)
+        end
+    end
+end
+
+function F.serverKillAllTick(rangeLimit)
     if F.shouldWaitForCoins() then return false end
     local knife, stabEv, touchEv, handle = F.findKnifeRemotes()
     if not knife then return false end
@@ -3904,46 +3930,90 @@ function F.serverKillAllTick()
     if knife.Parent ~= LocalPlayer.Character then
         local hum = F.getHumanoid()
         if hum then pcall(function() hum:EquipTool(knife) end) end
-        task.wait(0.05)
+        task.wait(0.04)
         knife = F.getLocalKnife() or knife
         handle = knife and knife:FindFirstChild("Handle") or handle
-        local events = knife and knife:FindFirstChild("Events")
+        local events = knife and (knife:FindFirstChild("Events") or knife:FindFirstChild("RemoteEvents") or knife)
         if events then
-            stabEv = events:FindFirstChild("KnifeStabbed")
-            touchEv = events:FindFirstChild("HandleTouched")
+            stabEv = events:FindFirstChild("KnifeStabbed") or events:FindFirstChild("Stab") or events:FindFirstChild("KnifeHit")
+            touchEv = events:FindFirstChild("HandleTouched") or events:FindFirstChild("Touched") or events:FindFirstChild("KnifeTouched")
         end
     end
 
     pcall(function() knife:Activate() end)
-    if stabEv then pcall(function() stabEv:FireServer() end) end
+    if stabEv then
+        pcall(function() stabEv:FireServer() end)
+        pcall(function() stabEv:FireServer(true) end)
+    end
 
+    local myHRP = F.getHRP()
+    local myPos = myHRP and myHRP.Position
     local canTouch = type(firetouchinterest) == "function"
+    local maxDist = (type(rangeLimit) == "number" and rangeLimit > 0) and rangeLimit or nil
+
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
             local hum = plr.Character:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
                 local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
                 local head = plr.Character:FindFirstChild("Head")
-                if touchEv then
-                    if hrp then pcall(function() touchEv:FireServer(hrp) end) end
-                    if head then pcall(function() touchEv:FireServer(head) end) end
-                end
-                if canTouch and handle then
-                    if hrp then
-                        pcall(firetouchinterest, hrp, handle, 0)
-                        pcall(firetouchinterest, hrp, handle, 1)
-                        pcall(firetouchinterest, handle, hrp, 0)
-                        pcall(firetouchinterest, handle, hrp, 1)
+                local torso = plr.Character:FindFirstChild("Torso") or plr.Character:FindFirstChild("UpperTorso")
+
+                local inRange = true
+                if maxDist and myPos and hrp then
+                    if (hrp.Position - myPos).Magnitude > maxDist then
+                        inRange = false
                     end
-                    if head then
-                        pcall(firetouchinterest, head, handle, 0)
-                        pcall(firetouchinterest, head, handle, 1)
+                end
+
+                if inRange then
+                    -- Prefer remotes first (true "server" path, standing still)
+                    if touchEv then
+                        if hrp then F.safeKnifeFire(touchEv, hrp) end
+                        if head then F.safeKnifeFire(touchEv, head) end
+                        if torso then F.safeKnifeFire(touchEv, torso) end
+                        F.safeKnifeFire(touchEv, plr)
+                    end
+                    if stabEv then
+                        F.safeKnifeFire(stabEv, hrp or head or plr)
+                    end
+
+                    -- firetouchinterest only as fallback (can be flaky on some executors)
+                    if canTouch and handle then
+                        for _, part in ipairs({hrp, head, torso}) do
+                            if part then
+                                pcall(firetouchinterest, handle, part, 0)
+                                pcall(firetouchinterest, handle, part, 1)
+                                pcall(firetouchinterest, part, handle, 0)
+                                pcall(firetouchinterest, part, handle, 1)
+                            end
+                        end
                     end
                 end
             end
         end
     end
     return true
+end
+
+function F.killAuraTick()
+    if not AimbotSettings.KillAura then return end
+    if not F.isLocalMurderer() then return end
+    if F.shouldWaitForCoins() then return end
+    F.serverKillAllTick(AimbotSettings.KillAuraRange or 22)
+end
+
+function F.startKillAura()
+    if S.killAuraConn then return end
+    S.killAuraConn = F.trackConn("kill_aura", RunService.Heartbeat:Connect(function()
+        if not AimbotSettings.KillAura then return end
+        F.killAuraTick()
+    end))
+end
+
+function F.stopKillAura()
+    F.dropConn("kill_aura")
+    S.killAuraConn = nil
 end
 
 window:CreateButton(aimbotTab, "Kill Everyone", function()
@@ -4002,6 +4072,24 @@ UI.autoKillAllRef = window:CreateToggle(aimbotTab, "Auto Kill All", false, funct
     end
 end)
 F.registerControl(AimbotSettings, "AutoKillAll", UI.autoKillAllRef)
+
+window:CreateLabel(aimbotTab, "Kill Aura")
+UI.killAuraRef = window:CreateToggle(aimbotTab, "Kill Aura", false, function(v)
+    AimbotSettings.KillAura = v
+    if v then
+        F.startKillAura()
+        F.notify("Kill Aura ON", 1.5)
+    else
+        F.stopKillAura()
+        F.notify("Kill Aura OFF", 1.5)
+    end
+end, "Stabs nearby players while standing (Murderer only)")
+F.registerControl(AimbotSettings, "KillAura", UI.killAuraRef)
+
+UI.killAuraRangeRef = window:CreateSlider(aimbotTab, "Aura Range", 8, 40, 22, function(v)
+    AimbotSettings.KillAuraRange = v
+end)
+F.registerControl(AimbotSettings, "KillAuraRange", UI.killAuraRangeRef)
 
 window:CreateLabel(avatarTab, "Avatar")
 
@@ -4704,6 +4792,8 @@ function F.snapshotSettings()
             WallCheck   = AimbotSettings.WallCheck,
             FOVCircle   = AimbotSettings.FOVCircle,
             FOVRadius   = AimbotSettings.FOVRadius,
+            KillAura    = AimbotSettings.KillAura,
+            KillAuraRange = AimbotSettings.KillAuraRange,
         },
         Visual = {
             MM2ESP   = VisualSettings.MM2ESP,
@@ -4810,9 +4900,6 @@ end
 window:SetConfigSnapshot(F.snapshotSettings)
 window:SetConfigApply(F.applyConfig)
 window:BuildConfigPage()
-
-pcall(function() F.setTheme("Green") end)
-if window.UpdateThemeButtons then pcall(function() window:UpdateThemeButtons() end) end
 
 task.delay(2, function()
     if isMobile then
