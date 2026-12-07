@@ -655,25 +655,72 @@ function F.fireGunChannels(gun, originCF, targetCF)
         end
     end
     if #channels == 0 then return false, "no shoot channel" end
+
+    local originPos = typeof(originCF) == "CFrame" and originCF.Position or originCF
+    local targetPos = typeof(targetCF) == "CFrame" and targetCF.Position or targetCF
+    if typeof(originPos) ~= "Vector3" then originPos = Vector3.zero end
+    if typeof(targetPos) ~= "Vector3" then targetPos = Vector3.zero end
+    local targetOnlyCF = typeof(targetCF) == "CFrame" and targetCF or CFrame.new(targetPos)
+
     local any, lastErr = false, nil
     pcall(function() gun:Activate() end)
+
     for _, ch in ipairs(channels) do
         local obj, kind = ch.obj, ch.kind
         if kind == "RemoteEvent" then
-            local ok, err = pcall(function() obj:FireServer(originCF, targetCF) end)
-            if ok then any = true else lastErr = err end
-            pcall(function() obj:FireServer(targetCF, originCF) end)
-            pcall(function() obj:FireServer(targetCF) end)
-            pcall(function() obj:FireServer(originCF.Position, targetCF.Position) end)
+            -- Multiple signatures. Some maps expect string first ("Shoot"/"Fire"), others CFrame/Vector3.
+            local attempts = {
+                function() obj:FireServer(targetOnlyCF) end,
+                function() obj:FireServer(targetPos) end,
+                function() obj:FireServer(originCF, targetCF) end,
+                function() obj:FireServer(originPos, targetPos) end,
+                function() obj:FireServer("Shoot", targetOnlyCF) end,
+                function() obj:FireServer("Fire", targetOnlyCF) end,
+                function() obj:FireServer("Shoot", originCF, targetCF) end,
+                function() obj:FireServer(targetCF, originCF) end,
+                function() obj:FireServer(true, targetOnlyCF) end,
+            }
+            for i = 1, #attempts do
+                local ok, err = pcall(attempts[i])
+                if ok then
+                    any = true
+                else
+                    lastErr = err
+                end
+            end
         elseif kind == "BindableEvent" then
-            local ok, err = pcall(function() obj:Fire(originCF, targetCF) end)
-            if ok then any = true else lastErr = err end
-            pcall(function() obj:Fire(targetCF) end)
-            pcall(function() obj:Fire(originCF, targetCF, true) end)
+            local attempts = {
+                function() obj:Fire(targetOnlyCF) end,
+                function() obj:Fire(originCF, targetCF) end,
+                function() obj:Fire(targetCF) end,
+                function() obj:Fire(originCF, targetCF, true) end,
+                function() obj:Fire(targetPos) end,
+            }
+            for i = 1, #attempts do
+                local ok, err = pcall(attempts[i])
+                if ok then any = true else lastErr = err end
+            end
+            if type(firesignal) == "function" then
+                pcall(function() firesignal(obj.Event, targetOnlyCF) end)
+                pcall(function() firesignal(obj.Event, originCF, targetCF) end)
+                any = true
+            end
+            if type(getconnections) == "function" then
+                pcall(function()
+                    for _, conn in ipairs(getconnections(obj.Event)) do
+                        if type(conn.Function) == "function" then
+                            pcall(conn.Function, targetOnlyCF)
+                            pcall(conn.Function, originCF, targetCF)
+                        end
+                    end
+                end)
+                any = true
+            end
         elseif kind == "RemoteFunction" then
-            local ok, err = pcall(function() obj:InvokeServer(originCF, targetCF) end)
-            if ok then any = true else lastErr = err end
-            pcall(function() obj:InvokeServer(targetCF) end)
+            pcall(function() obj:InvokeServer(targetOnlyCF) end)
+            pcall(function() obj:InvokeServer(originCF, targetCF) end)
+            pcall(function() obj:InvokeServer(targetPos) end)
+            any = true
         end
     end
     if any then return true, "multi-path" end
@@ -1204,56 +1251,7 @@ end
 
 function F.fireGunShootRemote(gun, originCF, targetCF)
     if not gun or not originCF or not targetCF then return false, "bad args" end
-    local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
-    if not shoot then return false, "no Shoot" end
-
-    pcall(function() gun:Activate() end)
-
-    local targetPos = targetCF
-    if typeof(targetCF) == "CFrame" then
-        targetPos = targetCF.Position
-    end
-
-    if shoot:IsA("RemoteEvent") then
-        local attempts = {
-            function() shoot:FireServer(originCF, targetCF) end,
-            function() shoot:FireServer(originCF, targetPos) end,
-            function() shoot:FireServer(originCF.Position, targetPos) end,
-            function() shoot:FireServer(targetCF, originCF) end,
-        }
-        for i = 1, #attempts do
-            if pcall(attempts[i]) then
-                pcall(attempts[i])
-                return true, "Shoot RE"
-            end
-        end
-        return false, "FireServer failed"
-    end
-
-    if shoot:IsA("BindableEvent") then
-        if pcall(function() shoot:Fire(originCF, targetCF) end) then
-            return true, "Shoot BE"
-        end
-        if pcall(function() shoot:Fire(originCF, targetPos) end) then
-            return true, "Shoot BE pos"
-        end
-        if type(firesignal) == "function" then
-            pcall(function() firesignal(shoot.Event, originCF, targetCF) end)
-            return true, "Shoot firesignal"
-        end
-        if type(getconnections) == "function" then
-            pcall(function()
-                for _, conn in ipairs(getconnections(shoot.Event)) do
-                    if type(conn.Function) == "function" then
-                        pcall(conn.Function, originCF, targetCF)
-                    end
-                end
-            end)
-            return true, "Shoot getconnections"
-        end
-        return false, "Bindable Fire failed"
-    end
-
+    -- Unified multi-path (handles string-first, CFrame, Vector3, Bindable, etc.)
     return F.fireGunChannels(gun, originCF, targetCF)
 end
 
@@ -1288,15 +1286,9 @@ function F.happyhubShoot(originCF, targetCF, gun)
     if not char then return false end
     gun = gun or F.ensureGunReady(true)
     if not gun or gun.Parent ~= char then return false end
-    local shootEv = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
-    if not shootEv then return false end
-    if shootEv:IsA("RemoteEvent") then
-        return pcall(function() shootEv:FireServer(originCF, targetCF) end)
-    end
-    if shootEv:IsA("BindableEvent") then
-        return pcall(function() shootEv:Fire(originCF, targetCF) end)
-    end
-    return false
+    if not originCF or not targetCF then return false end
+    local ok = F.fireGunChannels(gun, originCF, targetCF)
+    return ok and true or false
 end
 
 function F.happyhubFireAt(targetPlr, targetPart)
@@ -4900,6 +4892,8 @@ end
 window:SetConfigSnapshot(F.snapshotSettings)
 window:SetConfigApply(F.applyConfig)
 window:BuildConfigPage()
+
+
 
 task.delay(2, function()
     if isMobile then
