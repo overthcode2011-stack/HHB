@@ -1259,27 +1259,26 @@ end
 function F.happyhubShoot(originCF, targetCF, gun)
     local char = LocalPlayer.Character
     if not char then return false end
-    gun = gun or F.ensureGunReady(true)
+    gun = gun or F.findGunEquipped() or F.ensureGunReady(true)
     if not gun or gun.Parent ~= char then return false end
     if not targetCF then return false end
-    -- Always prefer real GunRaycastAttachment origin (matches GunClient)
     local origin = F.getGunRaycastOriginCF() or originCF
     local ok = F.fireGunChannels(gun, origin, targetCF)
     return ok and true or false
 end
 
-function F.happyhubFireAt(targetPlr, targetPart)
+-- Fast path: gun already in character (for Auto Fire / spam)
+function F.happyhubFireAtFast(targetPlr, targetPart)
     if not targetPlr or not targetPlr.Character then return false end
     if F.shouldWaitForCoins() then return false end
     local char = LocalPlayer.Character
     if not char then return false end
 
-    -- Must be equipped (GunClient sets v4 only when Parent.Parent is Character)
-    local gun = F.ensureGunReady(false) -- not fast: wait for attachment
+    local gun = F.findGunEquipped()
+    if not gun then
+        gun = F.ensureGunReady(true)
+    end
     if not gun or gun.Parent ~= char then return false end
-
-    -- Wait briefly for GunRaycastAttachment after equip
-    F.waitForGunAttachment(0.5)
 
     local originCF = F.getGunRaycastOriginCF()
     if not originCF then return false end
@@ -1295,20 +1294,37 @@ function F.happyhubFireAt(targetPlr, targetPart)
     return F.happyhubShoot(originCF, targetCF, gun)
 end
 
+-- Normal path: may equip + short attachment wait (manual Silent Aim click)
+function F.happyhubFireAt(targetPlr, targetPart)
+    if not targetPlr or not targetPlr.Character then return false end
+    if F.shouldWaitForCoins() then return false end
+    local char = LocalPlayer.Character
+    if not char then return false end
+
+    local gun = F.findGunEquipped()
+    if gun and gun.Parent == char then
+        return F.happyhubFireAtFast(targetPlr, targetPart)
+    end
+
+    gun = F.ensureGunReady(true)
+    if not gun or gun.Parent ~= char then return false end
+    F.waitForGunAttachment(0.25)
+
+    return F.happyhubFireAtFast(targetPlr, targetPart)
+end
+
 function F.happyhubInstakill(targetPlr, allowDuringFarm)
     if not targetPlr or not targetPlr.Character then return false end
     if not allowDuringFarm and F.shouldWaitForCoins() then return false end
     local char = LocalPlayer.Character
     if not char then return false end
-    local gun = F.ensureGunReady(false)
+    local gun = F.findGunEquipped() or F.ensureGunReady(true)
     if not gun or gun.Parent ~= char then return false end
-    F.waitForGunAttachment(0.5)
     local theirHRP = targetPlr.Character:FindFirstChild("HumanoidRootPart")
     if not theirHRP then return false end
     local originCF = F.getGunRaycastOriginCF()
     if not originCF then return false end
-    local targetCF = CFrame.new(theirHRP.Position)
-    return F.happyhubShoot(originCF, targetCF, gun)
+    return F.happyhubShoot(originCF, CFrame.new(theirHRP.Position), gun)
 end
 
 function F.shootAt(targetPlr, targetPart, wallbang)
@@ -3866,6 +3882,11 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
     AimbotSettings.AutoFire = v
     if v then
         local lastShot = 0
+        -- Equip once when enabling
+        task.spawn(function()
+            F.ensureGunReady(true)
+            F.waitForGunAttachment(0.35)
+        end)
         F.trackConn("autofire", RunService.RenderStepped:Connect(function()
             if not AimbotSettings.AutoFire then return end
             if F.shouldWaitForCoins() then return end
@@ -3876,11 +3897,14 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
             if not targetPart then return end
             local myHRP = F.getHRP()
             if not myHRP then return end
-            if not F.isVisibleForShot(myHRP.Position, targetPart.Position, murderer.Character, murderer) then return end
+            if AimbotSettings.WallCheck and not F.isVisibleForShot(myHRP.Position, targetPart.Position, murderer.Character, murderer) then
+                return
+            end
             local now = tick()
-            if now - lastShot < 0.15 then return end
+            if now - lastShot < 0.12 then return end
             lastShot = now
-            F.happyhubFireAt(murderer, targetPart)
+            -- Fast path: no re-equip wait every shot (works with Silent Aim on Madium)
+            F.happyhubFireAtFast(murderer, targetPart)
         end))
     else
         F.dropConn("autofire")
