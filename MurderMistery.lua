@@ -1620,9 +1620,10 @@ pcall(function()
         local hookFn = function(self, ...)
             local method = getnamecallmethod()
             if method == "FireServer" and typeof(self) == "Instance" and self:IsA("RemoteEvent") then
-                -- Never touch knife/stab/touch remotes (prevents the "expects string / Instance" spam on many maps)
+                -- Never touch knife/stab/touch/teleport remotes (prevents type spam on many maps)
                 local rName = (self.Name and self.Name:lower()) or ""
-                if rName:find("knife", 1, true) or rName:find("stab", 1, true) or rName:find("touch", 1, true) or rName:find("hit", 1, true) then
+                if rName:find("knife", 1, true) or rName:find("stab", 1, true) or rName:find("touch", 1, true)
+                    or rName:find("hit", 1, true) or rName:find("teleport", 1, true) then
                     return oldNamecall(self, ...)
                 end
                 if MiscSettings.SilentAim and not checkcaller() and F.isGunShootRemote(self) then
@@ -1728,11 +1729,31 @@ end
 function F.fireTeleportToPart(sourcePart, destinationPart)
     local ev = F.getTpEvent()
     if not ev then return false end
-    pcall(function() ev:FireServer(sourcePart, destinationPart) end)
-    pcall(function() ev:FireServer(destinationPart, sourcePart) end)
-    pcall(function() ev:FireServer(sourcePart, destinationPart.Position) end)
-    pcall(function() ev:FireServer(sourcePart.Name, destinationPart) end)
-    return true
+
+    -- This remote's server side often expects strings (part names) or nothing useful from the client.
+    -- Passing Instances causes: "argument #1 expects a string, but Instance was passed"
+    -- So we only try safe signatures and never spam Instance as first arg.
+    local srcName = (typeof(sourcePart) == "Instance" and sourcePart.Name) or tostring(sourcePart)
+    local dstName = (typeof(destinationPart) == "Instance" and destinationPart.Name) or tostring(destinationPart)
+    local dstPos = nil
+    if typeof(destinationPart) == "Instance" and destinationPart:IsA("BasePart") then
+        dstPos = destinationPart.Position
+    elseif typeof(destinationPart) == "Vector3" then
+        dstPos = destinationPart
+    end
+
+    local ok = false
+    -- Prefer string-based signatures first
+    if pcall(function() ev:FireServer(srcName, dstName) end) then ok = true end
+    if pcall(function() ev:FireServer(dstName) end) then ok = true end
+    if pcall(function() ev:FireServer(srcName) end) then ok = true end
+    if dstPos then
+        if pcall(function() ev:FireServer(srcName, dstPos) end) then ok = true end
+        if pcall(function() ev:FireServer(dstPos) end) then ok = true end
+    end
+    -- Last resort: only if both are not pure Instances as first arg issues already handled
+    -- (kept minimal to avoid console spam)
+    return ok
 end
 
 function F.teleportToPlayer(targetPlr)
@@ -1740,15 +1761,9 @@ function F.teleportToPlayer(targetPlr)
     local theirHRP = targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart")
     local myHRP = F.getHRP()
     if not myHRP or not theirHRP then return false end
-    if F.fireTeleportToPart(myHRP, theirHRP) then
-        task.wait(0.03)
-        local h = F.getHRP()
-        if h and (h.Position - theirHRP.Position).Magnitude > 5 then
-            h.CFrame = theirHRP.CFrame
-        end
-    else
-        myHRP.CFrame = theirHRP.CFrame
-    end
+    -- Local teleport is reliable; remote is optional
+    myHRP.CFrame = theirHRP.CFrame + Vector3.new(0, 1, 0)
+    pcall(function() F.fireTeleportToPart(myHRP, theirHRP) end)
     return true
 end
 
@@ -1757,16 +1772,30 @@ function F.bringGunToPlayer()
     if not gun then return false, "no gun" end
     local hrp = F.getHRP()
     if not hrp then return false, "no hrp" end
+
+    -- Prefer local move of the dropped gun (no remote spam / type errors)
     local moved = false
-    if F.fireTeleportToPart(gun, hrp) then moved = true end
-    task.wait(0.03)
-    if gun and gun.Parent then
-        gun.CFrame = hrp.CFrame
-        gun.Velocity = Vector3.zero
-        gun.RotVelocity = Vector3.zero
-        moved = true
+    if gun:IsA("BasePart") or gun:IsA("Model") then
+        local ok = pcall(function()
+            if gun:IsA("Model") then
+                gun:PivotTo(hrp.CFrame)
+            else
+                gun.CFrame = hrp.CFrame
+                gun.AssemblyLinearVelocity = Vector3.zero
+                gun.AssemblyAngularVelocity = Vector3.zero
+                pcall(function()
+                    gun.Velocity = Vector3.zero
+                    gun.RotVelocity = Vector3.zero
+                end)
+            end
+        end)
+        if ok then moved = true end
     end
-    return moved, moved and "remote" or "fallback"
+
+    -- Optional remote (string-safe only) — does not spam Instance args
+    pcall(function() F.fireTeleportToPart(gun, hrp) end)
+
+    return moved, moved and "local" or "failed"
 end
 
 local ESP_COLORS = {
@@ -4893,7 +4922,8 @@ window:SetConfigSnapshot(F.snapshotSettings)
 window:SetConfigApply(F.applyConfig)
 window:BuildConfigPage()
 
-
+pcall(function() F.setTheme("Green") end)
+if window.UpdateThemeButtons then pcall(function() window:UpdateThemeButtons() end) end
 
 task.delay(2, function()
     if isMobile then
