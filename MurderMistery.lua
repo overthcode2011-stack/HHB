@@ -639,83 +639,67 @@ function F.collectShootChannels(gun)
     return unique
 end
 
-function F.fireGunChannels(gun, originCF, targetCF)
-    if not gun or not originCF or not targetCF then return false, "bad args" end
+function F.getGunRaycastOriginCF()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+    local att = hrp:FindFirstChild("GunRaycastAttachment")
+    if att and att:IsA("Attachment") then
+        return att.WorldCFrame
+    end
+    local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+    if hand then return hand.CFrame end
+    return hrp.CFrame
+end
 
-    local originPos = typeof(originCF) == "CFrame" and originCF.Position or originCF
-    local targetPos = typeof(targetCF) == "CFrame" and targetCF.Position or targetCF
-    if typeof(originPos) ~= "Vector3" then originPos = Vector3.zero end
-    if typeof(targetPos) ~= "Vector3" then targetPos = Vector3.zero end
-    local targetOnlyCF = typeof(targetCF) == "CFrame" and targetCF or CFrame.new(targetPos)
-    local originOnlyCF = typeof(originCF) == "CFrame" and originCF or CFrame.new(originPos)
+function F.fireGunChannels(gun, originCF, targetCF)
+    if not gun or not targetCF then return false, "bad args" end
+
+    -- Exact signature from GunClient decompiled:
+    --   Parent.Shoot:FireServer(GunRaycastAttachment.WorldCFrame, targetCFrame)
+    local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
+    if not shoot then return false, "no Shoot" end
+
+    local origin = originCF
+    if typeof(origin) ~= "CFrame" then
+        origin = F.getGunRaycastOriginCF()
+    end
+    if typeof(origin) ~= "CFrame" then
+        local hrp = F.getHRP()
+        origin = hrp and hrp.CFrame or CFrame.new()
+    end
+
+    local target = targetCF
+    if typeof(target) == "Vector3" then
+        target = CFrame.new(target)
+    elseif typeof(target) ~= "CFrame" then
+        return false, "bad target"
+    end
 
     pcall(function() gun:Activate() end)
 
-    -- Prefer BindableEvent "Shoot" (this map uses BindableEvent, not RemoteEvent)
-    local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
-    local any, lastErr = false, nil
+    if shoot:IsA("RemoteEvent") then
+        local ok, err = pcall(function()
+            shoot:FireServer(origin, target)
+        end)
+        if ok then return true, "FireServer(origin, target)" end
+        return false, tostring(err)
+    end
 
-    if shoot and shoot:IsA("BindableEvent") then
-        local attempts = {
-            function() shoot:Fire(targetOnlyCF) end,
-            function() shoot:Fire(originOnlyCF, targetOnlyCF) end,
-            function() shoot:Fire(targetOnlyCF, originOnlyCF) end,
-            function() shoot:Fire(targetPos) end,
-            function() shoot:Fire(originPos, targetPos) end,
-        }
-        for i = 1, #attempts do
-            local ok, err = pcall(attempts[i])
-            if ok then any = true else lastErr = err end
-        end
+    if shoot:IsA("BindableEvent") then
+        local ok, err = pcall(function()
+            shoot:Fire(origin, target)
+        end)
+        if ok then return true, "Bindable Fire" end
         if type(firesignal) == "function" then
-            pcall(function() firesignal(shoot.Event, targetOnlyCF) end)
-            pcall(function() firesignal(shoot.Event, originOnlyCF, targetOnlyCF) end)
-            any = true
+            pcall(function() firesignal(shoot.Event, origin, target) end)
+            return true, "firesignal"
         end
-        if type(getconnections) == "function" then
-            pcall(function()
-                for _, conn in ipairs(getconnections(shoot.Event)) do
-                    if type(conn.Function) == "function" then
-                        pcall(conn.Function, targetOnlyCF)
-                        pcall(conn.Function, originOnlyCF, targetOnlyCF)
-                    end
-                end
-            end)
-            any = true
-        end
-        if any then return true, "BindableEvent" end
+        return false, tostring(err)
     end
 
-    -- Fallback: other channels (RemoteEvent / RemoteFunction) if present
-    local channels = F.collectShootChannels(gun)
-    for _, ch in ipairs(channels) do
-        local obj, kind = ch.obj, ch.kind
-        if obj == shoot then
-            -- already handled
-        elseif kind == "BindableEvent" then
-            pcall(function() obj:Fire(targetOnlyCF) end)
-            pcall(function() obj:Fire(originOnlyCF, targetOnlyCF) end)
-            any = true
-        elseif kind == "RemoteEvent" then
-            -- Avoid dumping bad types; only try the safer ones
-            local attempts = {
-                function() obj:FireServer(targetOnlyCF) end,
-                function() obj:FireServer(originOnlyCF, targetOnlyCF) end,
-                function() obj:FireServer("Shoot", targetOnlyCF) end,
-            }
-            for i = 1, #attempts do
-                local ok, err = pcall(attempts[i])
-                if ok then any = true else lastErr = err end
-            end
-        elseif kind == "RemoteFunction" then
-            pcall(function() obj:InvokeServer(targetOnlyCF) end)
-            pcall(function() obj:InvokeServer(originOnlyCF, targetOnlyCF) end)
-            any = true
-        end
-    end
-
-    if any then return true, "multi-path" end
-    return false, tostring(lastErr or "all channels failed")
+    return false, "Shoot is not Remote/Bindable"
 end
 
 function F.spectatePlayer(plr)
@@ -1277,8 +1261,10 @@ function F.happyhubShoot(originCF, targetCF, gun)
     if not char then return false end
     gun = gun or F.ensureGunReady(true)
     if not gun or gun.Parent ~= char then return false end
-    if not originCF or not targetCF then return false end
-    local ok = F.fireGunChannels(gun, originCF, targetCF)
+    if not targetCF then return false end
+    -- Always prefer real GunRaycastAttachment origin (matches GunClient)
+    local origin = F.getGunRaycastOriginCF() or originCF
+    local ok = F.fireGunChannels(gun, origin, targetCF)
     return ok and true or false
 end
 
@@ -1287,13 +1273,17 @@ function F.happyhubFireAt(targetPlr, targetPart)
     if F.shouldWaitForCoins() then return false end
     local char = LocalPlayer.Character
     if not char then return false end
-    local gun = F.ensureGunReady(true)
+
+    -- Must be equipped (GunClient sets v4 only when Parent.Parent is Character)
+    local gun = F.ensureGunReady(false) -- not fast: wait for attachment
     if not gun or gun.Parent ~= char then return false end
-    local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    local originPart = hand or hrp
-    if not originPart then return false end
-    local originCF = CFrame.new(originPart.Position)
+
+    -- Wait briefly for GunRaycastAttachment after equip
+    F.waitForGunAttachment(0.5)
+
+    local originCF = F.getGunRaycastOriginCF()
+    if not originCF then return false end
+
     local targetCF
     if targetPart then
         targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
@@ -1310,11 +1300,13 @@ function F.happyhubInstakill(targetPlr, allowDuringFarm)
     if not allowDuringFarm and F.shouldWaitForCoins() then return false end
     local char = LocalPlayer.Character
     if not char then return false end
-    local gun = F.ensureGunReady(true)
+    local gun = F.ensureGunReady(false)
     if not gun or gun.Parent ~= char then return false end
+    F.waitForGunAttachment(0.5)
     local theirHRP = targetPlr.Character:FindFirstChild("HumanoidRootPart")
     if not theirHRP then return false end
-    local originCF = CFrame.new(theirHRP.Position + Vector3.new(0, 1, 0))
+    local originCF = F.getGunRaycastOriginCF()
+    if not originCF then return false end
     local targetCF = CFrame.new(theirHRP.Position)
     return F.happyhubShoot(originCF, targetCF, gun)
 end
@@ -1629,11 +1621,18 @@ pcall(function()
                                     local newTarget = F.predictAim(targetPart)
                                     if newTarget then
                                         local args = table.pack(...)
+                                        -- GunClient: FireServer(originCFrame, targetCFrame)
+                                        -- Replace the LAST CFrame (target), never the origin
+                                        local lastCf = nil
                                         for i = 1, math.min(6, args.n) do
                                             if typeof(args[i]) == "CFrame" then
-                                                args[i] = newTarget
-                                                break
+                                                lastCf = i
                                             end
+                                        end
+                                        if lastCf then
+                                            args[lastCf] = newTarget
+                                        elseif args.n >= 2 then
+                                            args[2] = newTarget
                                         end
                                         return oldNamecall(self, table.unpack(args, 1, args.n))
                                     end
