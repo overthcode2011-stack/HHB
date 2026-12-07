@@ -653,22 +653,83 @@ function F.getGunRaycastOriginCF()
     return hrp.CFrame
 end
 
+-- Forced aim used by WeaponService hooks (Madium-safe silent aim)
+S.forceAimCF = nil
+S.forceAimUntil = 0
+S.weaponServiceHooked = false
+S.weaponServiceMod = nil
+
+function F.setForceAim(targetCF, duration)
+    if typeof(targetCF) == "Vector3" then
+        targetCF = CFrame.new(targetCF)
+    end
+    if typeof(targetCF) ~= "CFrame" then return end
+    S.forceAimCF = targetCF
+    S.forceAimUntil = tick() + (duration or 0.2)
+end
+
+function F.getForceAim()
+    if S.forceAimCF and tick() <= S.forceAimUntil then
+        return S.forceAimCF
+    end
+    return nil
+end
+
+function F.setupWeaponServiceAimHook()
+    if S.weaponServiceHooked then return true end
+    local ok, mod = pcall(function()
+        local cs = ReplicatedStorage:WaitForChild("ClientServices", 3)
+        if not cs then return nil end
+        local ws = cs:FindFirstChild("WeaponService")
+        if not ws then return nil end
+        return require(ws)
+    end)
+    if not ok or type(mod) ~= "table" then
+        return false
+    end
+    S.weaponServiceMod = mod
+
+    local function wrapAimMethod(methodName)
+        local original = mod[methodName]
+        if type(original) ~= "function" then return end
+        if type(hookfunction) == "function" then
+            pcall(function()
+                hookfunction(original, function(self, ...)
+                    local forced = F.getForceAim()
+                    if forced then
+                        return forced
+                    end
+                    return original(self, ...)
+                end)
+            end)
+        else
+            -- Fallback: replace table method (works if GunClient indexes the table)
+            mod[methodName] = function(self, ...)
+                local forced = F.getForceAim()
+                if forced then
+                    return forced
+                end
+                return original(self, ...)
+            end
+        end
+    end
+
+    wrapAimMethod("GetMouseTargetCFrame")
+    wrapAimMethod("GetTargetPosition")
+    S.weaponServiceHooked = true
+    return true
+end
+
+-- Install as soon as possible
+task.spawn(function()
+    for _ = 1, 10 do
+        if F.setupWeaponServiceAimHook() then break end
+        task.wait(0.5)
+    end
+end)
+
 function F.fireGunChannels(gun, originCF, targetCF)
     if not gun or not targetCF then return false, "bad args" end
-
-    -- Exact signature from GunClient decompiled:
-    --   Parent.Shoot:FireServer(GunRaycastAttachment.WorldCFrame, targetCFrame)
-    local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
-    if not shoot then return false, "no Shoot" end
-
-    local origin = originCF
-    if typeof(origin) ~= "CFrame" then
-        origin = F.getGunRaycastOriginCF()
-    end
-    if typeof(origin) ~= "CFrame" then
-        local hrp = F.getHRP()
-        origin = hrp and hrp.CFrame or CFrame.new()
-    end
 
     local target = targetCF
     if typeof(target) == "Vector3" then
@@ -677,29 +738,32 @@ function F.fireGunChannels(gun, originCF, targetCF)
         return false, "bad target"
     end
 
+    -- 1) Force WeaponService aim so GunClient's own FireServer aims at target
+    F.setupWeaponServiceAimHook()
+    F.setForceAim(target, 0.25)
+
+    -- 2) Activate tool → GunClient Activated → Shoot:FireServer(origin, GetMouseTargetCFrame())
     pcall(function() gun:Activate() end)
 
-    if shoot:IsA("RemoteEvent") then
-        local ok, err = pcall(function()
-            shoot:FireServer(origin, target)
-        end)
-        if ok then return true, "FireServer(origin, target)" end
-        return false, tostring(err)
-    end
-
-    if shoot:IsA("BindableEvent") then
-        local ok, err = pcall(function()
-            shoot:Fire(origin, target)
-        end)
-        if ok then return true, "Bindable Fire" end
-        if type(firesignal) == "function" then
-            pcall(function() firesignal(shoot.Event, origin, target) end)
-            return true, "firesignal"
+    -- 3) Also fire remote directly (backup on executors that allow it)
+    local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
+    if shoot then
+        local origin = originCF
+        if typeof(origin) ~= "CFrame" then
+            origin = F.getGunRaycastOriginCF()
         end
-        return false, tostring(err)
+        if typeof(origin) ~= "CFrame" then
+            local hrp = F.getHRP()
+            origin = hrp and hrp.CFrame or CFrame.new()
+        end
+        if shoot:IsA("RemoteEvent") then
+            pcall(function() shoot:FireServer(origin, target) end)
+        elseif shoot:IsA("BindableEvent") then
+            pcall(function() shoot:Fire(origin, target) end)
+        end
     end
 
-    return false, "Shoot is not Remote/Bindable"
+    return true, "activate+forceAim"
 end
 
 function F.spectatePlayer(plr)
