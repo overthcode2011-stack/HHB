@@ -1596,70 +1596,105 @@ function F.stopMusic()
     end
 end
 
+-- Madium (and some other executors) corrupt __namecall so that methods like
+-- GetNetworkPing / GetPlayerFromCharacter get called on the Shoot RemoteEvent.
+-- Detect that and NEVER install a namecall silent-aim hook there.
+local function F_isUnstableNamecallExecutor()
+    local name = ""
+    pcall(function()
+        if identifyexecutor then name = tostring(identifyexecutor()) end
+    end)
+    name = string.lower(name)
+    if name:find("madium", 1, true) or name:find("medium", 1, true) then
+        return true
+    end
+    -- Also treat missing newcclosure + hookmetamethod quirks as unstable
+    if type(hookmetamethod) ~= "function" then return true end
+    return false
+end
+
+S.useNamecallSilentAim = not F_isUnstableNamecallExecutor()
+
 pcall(function()
-    if type(hookmetamethod) == "function" and type(getnamecallmethod) == "function" then
-        local oldNamecall
-        local checkcaller = type(checkcaller) == "function" and checkcaller or function() return false end
-        local hookFn = function(self, ...)
-            local method = getnamecallmethod()
-            if method == "FireServer" and typeof(self) == "Instance" and self:IsA("RemoteEvent") then
-                -- Never touch knife/stab/touch/teleport remotes (prevents type spam on many maps)
-                local rName = (self.Name and self.Name:lower()) or ""
-                if rName:find("knife", 1, true) or rName:find("stab", 1, true) or rName:find("touch", 1, true)
-                    or rName:find("hit", 1, true) or rName:find("teleport", 1, true) then
-                    return oldNamecall(self, ...)
-                end
-                if MiscSettings.SilentAim and not checkcaller() and F.isGunShootRemote(self) then
-                    if not F.shouldWaitForCoins() then
-                        local murderer = F.getMurdererCached()
-                        if F.isTargetSafe(murderer) then
-                            local targetPart = F.getMM2TargetPart(murderer.Character)
-                            if targetPart then
-                                local myHRP = F.getHRP()
-                                local origin = (myHRP and myHRP.Position) or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position)
-                                if origin and F.isVisibleForShot(origin, targetPart.Position, murderer.Character, murderer) then
-                                    local newTarget = F.predictAim(targetPart)
-                                    if newTarget then
-                                        local args = table.pack(...)
-                                        -- GunClient: FireServer(originCFrame, targetCFrame)
-                                        -- Replace the LAST CFrame (target), never the origin
-                                        local lastCf = nil
-                                        for i = 1, math.min(6, args.n) do
-                                            if typeof(args[i]) == "CFrame" then
-                                                lastCf = i
-                                            end
-                                        end
-                                        if lastCf then
-                                            args[lastCf] = newTarget
-                                        elseif args.n >= 2 then
-                                            args[2] = newTarget
-                                        end
-                                        return oldNamecall(self, table.unpack(args, 1, args.n))
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
+    if not S.useNamecallSilentAim then
+        S.silentAimHookInstalled = false
+        return
+    end
+    if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" then
+        return
+    end
+
+    local oldNamecall
+    local checkcaller = type(checkcaller) == "function" and checkcaller or function() return false end
+
+    local function hookFn(self, ...)
+        local method = getnamecallmethod()
+        -- Forward everything except the one Shoot FireServer we care about
+        if method ~= "FireServer" then
             return oldNamecall(self, ...)
         end
-        if type(newcclosure) == "function" then
-            oldNamecall = hookmetamethod(game, "__namecall", newcclosure(hookFn))
-        else
-            oldNamecall = hookmetamethod(game, "__namecall", hookFn)
+        if typeof(self) ~= "Instance" or not self:IsA("RemoteEvent") then
+            return oldNamecall(self, ...)
         end
-        S.silentAimHookInstalled = true
-        S.hookNamecall = hookmetamethod
-        S.getNamecall = getnamecallmethod
+
+        local rName = (self.Name and self.Name:lower()) or ""
+        if rName ~= "shoot" then
+            return oldNamecall(self, ...)
+        end
+
+        -- Only rewrite when Silent Aim is on and this is a real client shot
+        if not MiscSettings.SilentAim or checkcaller() then
+            return oldNamecall(self, ...)
+        end
+        if F.shouldWaitForCoins() then
+            return oldNamecall(self, ...)
+        end
+
+        local args = table.pack(...)
+        -- Expected: FireServer(originCFrame, targetCFrame)
+        if args.n < 2 or typeof(args[1]) ~= "CFrame" or typeof(args[2]) ~= "CFrame" then
+            return oldNamecall(self, ...)
+        end
+
+        local murderer = F.getMurdererCached()
+        if not F.isTargetSafe(murderer) then
+            return oldNamecall(self, ...)
+        end
+        local targetPart = F.getMM2TargetPart(murderer.Character)
+        if not targetPart then
+            return oldNamecall(self, ...)
+        end
+
+        local myHRP = F.getHRP()
+        local originPos = (myHRP and myHRP.Position) or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position)
+        if not originPos or not F.isVisibleForShot(originPos, targetPart.Position, murderer.Character, murderer) then
+            return oldNamecall(self, ...)
+        end
+
+        local newTarget = F.predictAim(targetPart)
+        if not newTarget then
+            return oldNamecall(self, ...)
+        end
+
+        args[2] = newTarget -- only replace target CFrame
+        return oldNamecall(self, table.unpack(args, 1, args.n))
     end
+
+    if type(newcclosure) == "function" then
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(hookFn))
+    else
+        oldNamecall = hookmetamethod(game, "__namecall", hookFn)
+    end
+    S.silentAimHookInstalled = true
+    S.hookNamecall = hookmetamethod
+    S.getNamecall = getnamecallmethod
 end)
 
+-- Direct silent aim on click (works on Madium without namecall)
 F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
     if not MiscSettings.SilentAim then return end
     if F.shouldWaitForCoins() then return end
-    if S.silentAimHookInstalled then return end
     local isClick = input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch
     if not isClick then return end
@@ -4570,8 +4605,12 @@ F.registerControl(MiscSettings, "AutoTpGun", UI.autoTpGunRef)
 window:CreateLabel(miscTab, "Silent Aim")
 UI.silentRef = window:CreateToggle(miscTab, "Silent Aim", false, function(v)
     MiscSettings.SilentAim = v
-    if v and not S.silentAimHookInstalled then
-        F.notify("Silent Aim unavailable", 2)
+    if v then
+        if S.silentAimHookInstalled then
+            F.notify("Silent Aim ON (hook)", 1.5)
+        else
+            F.notify("Silent Aim ON (direct · Madium safe)", 2)
+        end
     end
 end, "Redirects shots to Murderer")
 F.registerControl(MiscSettings, "SilentAim", UI.silentRef)
