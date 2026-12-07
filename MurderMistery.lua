@@ -839,9 +839,37 @@ end
 function F.isLocalSheriffOrHero()
     local cached = F.getRoleFromCache(LocalPlayer)
     if cached == "Sheriff" or cached == "Hero" then return true end
-    local char = LocalPlayer.Character
-    local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
-    if F.hasTool(char, "Gun") or F.hasTool(bp, "Gun") then return true end
+    if F.findGunEquipped() or F.findGunInBackpack() then return true end
+    return false
+end
+
+function F.isKnifeTool(t)
+    if not t or not t:IsA("Tool") then return false end
+    local n = t.Name:lower()
+    if n:find("knife", 1, true) or n:find("blade", 1, true) or n:find("dagger", 1, true) then
+        return true
+    end
+    -- MM2 knife often has Events/KnifeStabbed or similar
+    if t:FindFirstChild("Events") or t:FindFirstChild("KnifeStabbed", true) then
+        return true
+    end
+    return false
+end
+
+function F.playerHasKnife(plr)
+    if not plr then return false end
+    local char = plr.Character
+    local bp = plr:FindFirstChildOfClass("Backpack")
+    if char then
+        for _, c in ipairs(char:GetChildren()) do
+            if F.isKnifeTool(c) then return true end
+        end
+    end
+    if bp then
+        for _, c in ipairs(bp:GetChildren()) do
+            if F.isKnifeTool(c) then return true end
+        end
+    end
     return false
 end
 
@@ -851,12 +879,7 @@ function F.isPlrMurderer(plr)
     if not plr.Parent then return false end
     local cached = F.getRoleFromCache(plr)
     if cached == "Murderer" then return true end
-    local char = plr.Character
-    local bp = plr:FindFirstChildOfClass("Backpack")
-    if (char and char:FindFirstChild("Knife")) or (bp and bp:FindFirstChild("Knife")) then
-        return true
-    end
-    return false
+    return F.playerHasKnife(plr)
 end
 
 function F.isTargetSafe(plr)
@@ -896,17 +919,13 @@ end
 
 function F.getMurderer()
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then
-            if F.getRoleFromCache(plr) == "Murderer" then return plr end
+        if plr ~= LocalPlayer and F.getRoleFromCache(plr) == "Murderer" then
+            return plr
         end
     end
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then
-            local char = plr.Character
-            local bp = plr:FindFirstChild("Backpack")
-            if (char and char:FindFirstChild("Knife")) or (bp and bp:FindFirstChild("Knife")) then
-                return plr
-            end
+        if plr ~= LocalPlayer and F.playerHasKnife(plr) then
+            return plr
         end
     end
     return nil
@@ -1267,10 +1286,9 @@ function F.happyhubShoot(originCF, targetCF, gun)
     return ok and true or false
 end
 
--- Fast path: gun already in character (for Auto Fire / spam)
+-- Fast path: gun already in character (for Auto Fire / Silent Aim)
 function F.happyhubFireAtFast(targetPlr, targetPart)
     if not targetPlr or not targetPlr.Character then return false end
-    if F.shouldWaitForCoins() then return false end
     local char = LocalPlayer.Character
     if not char then return false end
 
@@ -1287,17 +1305,15 @@ function F.happyhubFireAtFast(targetPlr, targetPart)
     if targetPart then
         targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
     else
-        local targetPos = F.getPredictedPosition(targetPlr, CFG.YARHM_SHOOT_OFFSET)
-        if not targetPos then return false end
-        targetCF = CFrame.new(targetPos)
+        local hrp = targetPlr.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return false end
+        targetCF = CFrame.new(hrp.Position)
     end
     return F.happyhubShoot(originCF, targetCF, gun)
 end
 
--- Normal path: may equip + short attachment wait (manual Silent Aim click)
 function F.happyhubFireAt(targetPlr, targetPart)
     if not targetPlr or not targetPlr.Character then return false end
-    if F.shouldWaitForCoins() then return false end
     local char = LocalPlayer.Character
     if not char then return false end
 
@@ -1315,7 +1331,6 @@ end
 
 function F.happyhubInstakill(targetPlr, allowDuringFarm)
     if not targetPlr or not targetPlr.Character then return false end
-    if not allowDuringFarm and F.shouldWaitForCoins() then return false end
     local char = LocalPlayer.Character
     if not char then return false end
     local gun = F.findGunEquipped() or F.ensureGunReady(true)
@@ -1710,16 +1725,17 @@ end)
 F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
     if not MiscSettings.SilentAim then return end
-    if F.shouldWaitForCoins() then return end
     local isClick = input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch
     if not isClick then return end
-    local murderer = F.getMurdererCached()
-    if not F.isTargetSafe(murderer) then return end
+    local murderer = F.getMurderer()
+    if not murderer or not murderer.Character then return end
+    local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return end
     local targetPart = F.getMM2TargetPart(murderer.Character)
     if not targetPart then return end
     F.trackThread(task.spawn(function()
-        F.happyhubFireAt(murderer, targetPart)
+        F.happyhubFireAtFast(murderer, targetPart)
     end))
 end))
 
@@ -3882,32 +3898,51 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
     AimbotSettings.AutoFire = v
     if v then
         local lastShot = 0
-        -- Equip once when enabling
+        local lastEquipTry = 0
         task.spawn(function()
             F.ensureGunReady(true)
             F.waitForGunAttachment(0.35)
         end)
-        F.trackConn("autofire", RunService.RenderStepped:Connect(function()
+        F.trackConn("autofire", RunService.Heartbeat:Connect(function()
             if not AimbotSettings.AutoFire then return end
-            if F.shouldWaitForCoins() then return end
-            if not F.findGunEquipped() and not F.findGunInBackpack() then return end
-            local murderer = F.getMurdererCached()
-            if not F.isTargetSafe(murderer) then return end
-            local targetPart = F.getMM2TargetPart(murderer.Character)
-            if not targetPart then return end
-            local myHRP = F.getHRP()
-            if not myHRP then return end
-            if AimbotSettings.WallCheck and not F.isVisibleForShot(myHRP.Position, targetPart.Position, murderer.Character, murderer) then
+            -- Combat is NOT blocked by coin farm (user enabled Auto Fire on purpose)
+
+            local gun = F.findGunEquipped()
+            if not gun then
+                local nowE = tick()
+                if nowE - lastEquipTry > 0.5 then
+                    lastEquipTry = nowE
+                    task.spawn(function() F.ensureGunReady(true) end)
+                end
                 return
             end
+
+            local murderer = F.getMurderer() -- fresh scan, not only cache
+            if not murderer or not murderer.Character then return end
+            local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
+            if not hum or hum.Health <= 0 then return end
+
+            local targetPart = F.getMM2TargetPart(murderer.Character)
+            if not targetPart then return end
+
+            local myHRP = F.getHRP()
+            if not myHRP then return end
+
+            if AimbotSettings.WallCheck then
+                if not F.isVisibleForShot(myHRP.Position, targetPart.Position, murderer.Character, murderer) then
+                    return
+                end
+            end
+
             local now = tick()
             if now - lastShot < 0.12 then return end
             lastShot = now
-            -- Fast path: no re-equip wait every shot (works with Silent Aim on Madium)
             F.happyhubFireAtFast(murderer, targetPart)
         end))
+        F.notify("Auto Fire ON", 1.5)
     else
         F.dropConn("autofire")
+        F.notify("Auto Fire OFF", 1)
     end
 end, "Auto shoot Murderer")
 F.registerControl(AimbotSettings, "AutoFire", UI.autoFireRef)
@@ -3917,23 +3952,42 @@ UI.autoKillRef = window:CreateToggle(aimbotTab, "Auto Kill", false, function(v)
     AimbotSettings.AutoKillMurderer = v
     if v then
         local lastShot = 0
+        local lastEquipTry = 0
         F.trackConn("autokill", RunService.Heartbeat:Connect(function()
             if not AimbotSettings.AutoKillMurderer then return end
-            if not F.isLocalSheriffOrHero() then return end
-            if S.roundStartedAt > 0 and tick() - S.roundStartedAt < CFG.AUTO_KILL_COOLDOWN then return end
 
-            if F.shouldWaitForCoins() then return end
-            local murderer = F.getMurdererCached()
-            if not F.isTargetSafe(murderer) then return end
+            -- Has gun = sheriff/hero enough for this map
+            local hasGun = F.findGunEquipped() or F.findGunInBackpack()
+            if not hasGun then return end
+
+            if not F.findGunEquipped() then
+                local nowE = tick()
+                if nowE - lastEquipTry > 0.5 then
+                    lastEquipTry = nowE
+                    task.spawn(function() F.ensureGunReady(true) end)
+                end
+                return
+            end
+
+            local murderer = F.getMurderer()
+            if not murderer or not murderer.Character then return end
+            local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
+            if not hum or hum.Health <= 0 then return end
+
+            local targetPart = F.getMM2TargetPart(murderer.Character)
+            if not targetPart then return end
+
             local now = tick()
-            if now - lastShot < 0.15 then return end
+            if now - lastShot < 0.12 then return end
             lastShot = now
-            F.happyhubInstakill(murderer)
+            F.happyhubFireAtFast(murderer, targetPart)
         end))
+        F.notify("Auto Kill ON", 1.5)
     else
         F.dropConn("autokill")
+        F.notify("Auto Kill OFF", 1)
     end
-end, "Kills after farm goal")
+end, "Auto shoot Murderer when you have gun")
 F.registerControl(AimbotSettings, "AutoKillMurderer", UI.autoKillRef)
 
 UI.wallCheckRef = window:CreateToggle(aimbotTab, "Wall Check", true, function(v)
