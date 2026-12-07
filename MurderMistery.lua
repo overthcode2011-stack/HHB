@@ -641,88 +641,79 @@ end
 
 function F.fireGunChannels(gun, originCF, targetCF)
     if not gun or not originCF or not targetCF then return false, "bad args" end
-    local channels = F.collectShootChannels(gun)
-    local deep = gun:FindFirstChild("Shoot", true)
-    if deep then
-        local already = false
-        for _, ch in ipairs(channels) do
-            if ch.obj == deep then already = true break end
-        end
-        if not already then
-            if deep:IsA("RemoteEvent") then table.insert(channels, 1, { obj = deep, kind = "RemoteEvent" })
-            elseif deep:IsA("BindableEvent") then table.insert(channels, 1, { obj = deep, kind = "BindableEvent" })
-            elseif deep:IsA("RemoteFunction") then table.insert(channels, 1, { obj = deep, kind = "RemoteFunction" }) end
-        end
-    end
-    if #channels == 0 then return false, "no shoot channel" end
 
     local originPos = typeof(originCF) == "CFrame" and originCF.Position or originCF
     local targetPos = typeof(targetCF) == "CFrame" and targetCF.Position or targetCF
     if typeof(originPos) ~= "Vector3" then originPos = Vector3.zero end
     if typeof(targetPos) ~= "Vector3" then targetPos = Vector3.zero end
     local targetOnlyCF = typeof(targetCF) == "CFrame" and targetCF or CFrame.new(targetPos)
+    local originOnlyCF = typeof(originCF) == "CFrame" and originCF or CFrame.new(originPos)
 
-    local any, lastErr = false, nil
     pcall(function() gun:Activate() end)
 
+    -- Prefer BindableEvent "Shoot" (this map uses BindableEvent, not RemoteEvent)
+    local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
+    local any, lastErr = false, nil
+
+    if shoot and shoot:IsA("BindableEvent") then
+        local attempts = {
+            function() shoot:Fire(targetOnlyCF) end,
+            function() shoot:Fire(originOnlyCF, targetOnlyCF) end,
+            function() shoot:Fire(targetOnlyCF, originOnlyCF) end,
+            function() shoot:Fire(targetPos) end,
+            function() shoot:Fire(originPos, targetPos) end,
+        }
+        for i = 1, #attempts do
+            local ok, err = pcall(attempts[i])
+            if ok then any = true else lastErr = err end
+        end
+        if type(firesignal) == "function" then
+            pcall(function() firesignal(shoot.Event, targetOnlyCF) end)
+            pcall(function() firesignal(shoot.Event, originOnlyCF, targetOnlyCF) end)
+            any = true
+        end
+        if type(getconnections) == "function" then
+            pcall(function()
+                for _, conn in ipairs(getconnections(shoot.Event)) do
+                    if type(conn.Function) == "function" then
+                        pcall(conn.Function, targetOnlyCF)
+                        pcall(conn.Function, originOnlyCF, targetOnlyCF)
+                    end
+                end
+            end)
+            any = true
+        end
+        if any then return true, "BindableEvent" end
+    end
+
+    -- Fallback: other channels (RemoteEvent / RemoteFunction) if present
+    local channels = F.collectShootChannels(gun)
     for _, ch in ipairs(channels) do
         local obj, kind = ch.obj, ch.kind
-        if kind == "RemoteEvent" then
-            -- Multiple signatures. Some maps expect string first ("Shoot"/"Fire"), others CFrame/Vector3.
+        if obj == shoot then
+            -- already handled
+        elseif kind == "BindableEvent" then
+            pcall(function() obj:Fire(targetOnlyCF) end)
+            pcall(function() obj:Fire(originOnlyCF, targetOnlyCF) end)
+            any = true
+        elseif kind == "RemoteEvent" then
+            -- Avoid dumping bad types; only try the safer ones
             local attempts = {
                 function() obj:FireServer(targetOnlyCF) end,
-                function() obj:FireServer(targetPos) end,
-                function() obj:FireServer(originCF, targetCF) end,
-                function() obj:FireServer(originPos, targetPos) end,
+                function() obj:FireServer(originOnlyCF, targetOnlyCF) end,
                 function() obj:FireServer("Shoot", targetOnlyCF) end,
-                function() obj:FireServer("Fire", targetOnlyCF) end,
-                function() obj:FireServer("Shoot", originCF, targetCF) end,
-                function() obj:FireServer(targetCF, originCF) end,
-                function() obj:FireServer(true, targetOnlyCF) end,
-            }
-            for i = 1, #attempts do
-                local ok, err = pcall(attempts[i])
-                if ok then
-                    any = true
-                else
-                    lastErr = err
-                end
-            end
-        elseif kind == "BindableEvent" then
-            local attempts = {
-                function() obj:Fire(targetOnlyCF) end,
-                function() obj:Fire(originCF, targetCF) end,
-                function() obj:Fire(targetCF) end,
-                function() obj:Fire(originCF, targetCF, true) end,
-                function() obj:Fire(targetPos) end,
             }
             for i = 1, #attempts do
                 local ok, err = pcall(attempts[i])
                 if ok then any = true else lastErr = err end
             end
-            if type(firesignal) == "function" then
-                pcall(function() firesignal(obj.Event, targetOnlyCF) end)
-                pcall(function() firesignal(obj.Event, originCF, targetCF) end)
-                any = true
-            end
-            if type(getconnections) == "function" then
-                pcall(function()
-                    for _, conn in ipairs(getconnections(obj.Event)) do
-                        if type(conn.Function) == "function" then
-                            pcall(conn.Function, targetOnlyCF)
-                            pcall(conn.Function, originCF, targetCF)
-                        end
-                    end
-                end)
-                any = true
-            end
         elseif kind == "RemoteFunction" then
             pcall(function() obj:InvokeServer(targetOnlyCF) end)
-            pcall(function() obj:InvokeServer(originCF, targetCF) end)
-            pcall(function() obj:InvokeServer(targetPos) end)
+            pcall(function() obj:InvokeServer(originOnlyCF, targetOnlyCF) end)
             any = true
         end
     end
+
     if any then return true, "multi-path" end
     return false, tostring(lastErr or "all channels failed")
 end
@@ -1727,32 +1718,16 @@ function F.getTpEvent()
 end
 
 function F.fireTeleportToPart(sourcePart, destinationPart)
+    -- This map rejects Instance/Vector3 on TeleportToPart. String-only, minimal.
     local ev = F.getTpEvent()
     if not ev then return false end
-
-    -- This remote's server side often expects strings (part names) or nothing useful from the client.
-    -- Passing Instances causes: "argument #1 expects a string, but Instance was passed"
-    -- So we only try safe signatures and never spam Instance as first arg.
-    local srcName = (typeof(sourcePart) == "Instance" and sourcePart.Name) or tostring(sourcePart)
-    local dstName = (typeof(destinationPart) == "Instance" and destinationPart.Name) or tostring(destinationPart)
-    local dstPos = nil
-    if typeof(destinationPart) == "Instance" and destinationPart:IsA("BasePart") then
-        dstPos = destinationPart.Position
-    elseif typeof(destinationPart) == "Vector3" then
-        dstPos = destinationPart
-    end
-
+    local srcName = (typeof(sourcePart) == "Instance" and sourcePart.Name) or (type(sourcePart) == "string" and sourcePart) or nil
+    local dstName = (typeof(destinationPart) == "Instance" and destinationPart.Name) or (type(destinationPart) == "string" and destinationPart) or nil
+    if not srcName and not dstName then return false end
     local ok = false
-    -- Prefer string-based signatures first
-    if pcall(function() ev:FireServer(srcName, dstName) end) then ok = true end
-    if pcall(function() ev:FireServer(dstName) end) then ok = true end
-    if pcall(function() ev:FireServer(srcName) end) then ok = true end
-    if dstPos then
-        if pcall(function() ev:FireServer(srcName, dstPos) end) then ok = true end
-        if pcall(function() ev:FireServer(dstPos) end) then ok = true end
-    end
-    -- Last resort: only if both are not pure Instances as first arg issues already handled
-    -- (kept minimal to avoid console spam)
+    if srcName and dstName and pcall(function() ev:FireServer(srcName, dstName) end) then ok = true end
+    if dstName and pcall(function() ev:FireServer(dstName) end) then ok = true end
+    if srcName and pcall(function() ev:FireServer(srcName) end) then ok = true end
     return ok
 end
 
@@ -1761,9 +1736,7 @@ function F.teleportToPlayer(targetPlr)
     local theirHRP = targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart")
     local myHRP = F.getHRP()
     if not myHRP or not theirHRP then return false end
-    -- Local teleport is reliable; remote is optional
     myHRP.CFrame = theirHRP.CFrame + Vector3.new(0, 1, 0)
-    pcall(function() F.fireTeleportToPart(myHRP, theirHRP) end)
     return true
 end
 
@@ -1773,28 +1746,33 @@ function F.bringGunToPlayer()
     local hrp = F.getHRP()
     if not hrp then return false, "no hrp" end
 
-    -- Prefer local move of the dropped gun (no remote spam / type errors)
+    -- Local only — never touch TeleportToPart for gun (causes type spam)
     local moved = false
-    if gun:IsA("BasePart") or gun:IsA("Model") then
-        local ok = pcall(function()
-            if gun:IsA("Model") then
-                gun:PivotTo(hrp.CFrame)
-            else
-                gun.CFrame = hrp.CFrame
+    local ok = pcall(function()
+        if gun:IsA("Model") then
+            gun:PivotTo(hrp.CFrame)
+        elseif gun:IsA("BasePart") then
+            gun.CFrame = hrp.CFrame
+            pcall(function()
                 gun.AssemblyLinearVelocity = Vector3.zero
                 gun.AssemblyAngularVelocity = Vector3.zero
+            end)
+            pcall(function()
+                gun.Velocity = Vector3.zero
+                gun.RotVelocity = Vector3.zero
+            end)
+        else
+            local handle = gun:FindFirstChild("Handle") or gun:FindFirstChildWhichIsA("BasePart")
+            if handle then
+                handle.CFrame = hrp.CFrame
                 pcall(function()
-                    gun.Velocity = Vector3.zero
-                    gun.RotVelocity = Vector3.zero
+                    handle.AssemblyLinearVelocity = Vector3.zero
+                    handle.AssemblyAngularVelocity = Vector3.zero
                 end)
             end
-        end)
-        if ok then moved = true end
-    end
-
-    -- Optional remote (string-safe only) — does not spam Instance args
-    pcall(function() F.fireTeleportToPart(gun, hrp) end)
-
+        end
+    end)
+    if ok then moved = true end
     return moved, moved and "local" or "failed"
 end
 
