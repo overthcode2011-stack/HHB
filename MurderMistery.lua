@@ -1793,11 +1793,14 @@ local function F_isUnstableNamecallExecutor()
     pcall(function()
         if identifyexecutor then name = tostring(identifyexecutor()) end
     end)
-    name = string.lower(name)
-    if name:find("madium", 1, true) or name:find("medium", 1, true) then
+    name = string.lower(name or "")
+    -- Corrupts game.__namecall (methods end up on RemoteEvent Shoot)
+    if name:find("madium", 1, true) or name:find("medium", 1, true)
+        or name:find("delta", 1, true) or name:find("codex", 1, true)
+        or name:find("fluxus", 1, true) or name:find("hydrogen", 1, true) then
         return true
     end
-    -- Also treat missing newcclosure + hookmetamethod quirks as unstable
+    if isMobile then return true end
     if type(hookmetamethod) ~= "function" then return true end
     return false
 end
@@ -4969,168 +4972,51 @@ function F.toggleESPAll()
     F.notify("ESP " .. (newState and "ON" or "OFF"), 2)
 end
 
-function F.makeMobileHudButton(parent, text, color, order, onClick)
-    local btn = Instance.new("TextButton")
-    btn.Name = "HH_Mob_" .. text
-    btn.Size = UDim2.fromOffset(58, 58)
-    btn.Position = UDim2.new(1, -70, 1, -80 - (order - 1) * 66)
-    btn.AnchorPoint = Vector2.new(0, 0)
-    btn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-    btn.BackgroundTransparency = 0.12
-    btn.BorderSizePixel = 0
-    btn.Text = text
-    btn.TextColor3 = color
-    btn.TextSize = 12
-    btn.Font = Enum.Font.GothamBold
-    btn.AutoButtonColor = false
-    btn.Active = true
-    btn.ZIndex = 50
-    btn.Parent = parent
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 12)
-    corner.Parent = btn
-
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = color
-    stroke.Thickness = 1.5
-    stroke.Transparency = 0.25
-    stroke.Parent = btn
-
-    local dragging, dragStart, startPos = false, nil, nil
-    btn.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragStart = input.Position
-            startPos = btn.Position
-            dragging = false
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if not dragStart then return end
-        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
-            local delta = input.Position - dragStart
-            if delta.Magnitude > 8 then
-                dragging = true
-                btn.Position = UDim2.new(
-                    startPos.X.Scale, startPos.X.Offset + delta.X,
-                    startPos.Y.Scale, startPos.Y.Offset + delta.Y
-                )
-            end
-        end
-    end)
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            if dragStart and not dragging then
-                task.spawn(onClick)
-            end
-            dragStart = nil
-            dragging = false
-        end
-    end)
-
-    return btn
-end
-
 function F.setupMobileButtons()
     if not isMobile then return end
+    if not window then return end
 
-    -- Own HUD (does not depend on API mobile helpers — works on every executor)
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "HH_MobileHUD"
-    gui.ResetOnSpawn = false
-    gui.IgnoreGuiInset = true
-    gui.DisplayOrder = 1000
-    pcall(function() gui.Parent = game:GetService("CoreGui") end)
-    if not gui.Parent then
-        gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-    end
-    F.trackGui(gui)
-    S.mobileHudGui = gui
-
-    -- SHOOT: main combat button for phones
-    F.makeMobileHudButton(gui, "SHOOT", Color3.fromRGB(255, 70, 70), 1, function()
-        F.mobileForceShoot()
-    end)
-
-    -- AUTO: toggle Auto Fire
-    local autoBtn
-    autoBtn = F.makeMobileHudButton(gui, "AUTO", Color3.fromRGB(255, 180, 40), 2, function()
-        AimbotSettings.AutoFire = not AimbotSettings.AutoFire
-        if UI.autoFireRef and UI.autoFireRef.SetState then
-            pcall(function() UI.autoFireRef.SetState(AimbotSettings.AutoFire) end)
-        end
-        if AimbotSettings.AutoFire then
-            -- mirror toggle logic if connection not started via UI
-            if not ConnectionRegistry["autofire"] then
-                local lastShot, lastEquipTry = 0, 0
-                task.spawn(function()
-                    F.ensureGunReady(true)
-                    F.waitForGunAttachment(0.35)
-                end)
-                F.trackConn("autofire", RunService.Heartbeat:Connect(function()
-                    if not AimbotSettings.AutoFire then return end
-                    local gun = F.findGunEquipped()
-                    if not gun then
-                        if tick() - lastEquipTry > 0.5 then
-                            lastEquipTry = tick()
-                            task.spawn(function() F.ensureGunReady(true) end)
-                        end
-                        return
-                    end
-                    local murderer = F.getMurderer()
-                    if not murderer or not murderer.Character then return end
-                    local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
-                    if not hum or hum.Health <= 0 then return end
-                    local targetPart = F.getMM2TargetPart(murderer.Character)
-                    if not targetPart then return end
-                    if tick() - lastShot < 0.12 then return end
-                    lastShot = tick()
-                    F.happyhubFireAtFast(murderer, targetPart)
-                end))
-            end
-            F.notify("Auto Fire ON", 1.2)
-            if autoBtn then autoBtn.TextColor3 = Color3.fromRGB(80, 255, 120) end
-        else
-            F.dropConn("autofire")
-            F.notify("Auto Fire OFF", 1.2)
-            if autoBtn then autoBtn.TextColor3 = Color3.fromRGB(255, 180, 40) end
-        end
-    end)
-
-    -- ESP
-    F.makeMobileHudButton(gui, "ESP", Color3.fromRGB(80, 180, 255), 3, function()
-        F.toggleESPAll()
-    end)
-
-    -- UI toggle
-    F.makeMobileHudButton(gui, "UI", Color3.fromRGB(0, 220, 130), 4, function()
-        pcall(function()
-            if window and type(window.ToggleUI) == "function" then
-                window:ToggleUI()
-            end
-        end)
-    end)
-
-    -- Optional API mobile buttons (if present in current API build)
+    -- 100% API mobile buttons (max 3).
+    -- Feature = exact CreateToggle / CreateButton label so GetControl syncs state.
     pcall(function()
-        if window and type(window.ClearMobileButtons) == "function" then
+        if type(window.ClearMobileButtons) == "function" then
             window:ClearMobileButtons()
         end
-        if window and type(window.AddMobileButton) == "function" then
-            window:AddMobileButton({
-                OnClick = function() task.spawn(F.mobileForceShoot) end,
-                Icon = "rbxassetid://7733964719",
-                Tooltip = "Shoot",
-            })
-            window:AddMobileButton({
-                OnClick = function() F.toggleESPAll() end,
-                Icon = "rbxassetid://7734053495",
-                Tooltip = "ESP",
-            })
-        end
     end)
 
-    F.notify("Mobile HUD ready · use SHOOT", 2.5)
+    if type(window.AddMobileButton) ~= "function" then
+        F.notify("API sin AddMobileButton", 3)
+        return
+    end
+
+    -- 1) SHOOT → not a toggle, action only
+    pcall(function()
+        window:AddMobileButton({
+            Feature = "Shoot Murderer", -- if a button control exists
+            OnClick = function()
+                task.spawn(F.mobileForceShoot)
+            end,
+            Tooltip = "Shoot Murderer",
+        })
+    end)
+
+    -- 2) Auto Fire (syncs with Combat → Auto Fire toggle)
+    pcall(function()
+        window:AddMobileButton({
+            Feature = "Auto Fire",
+            Tooltip = "Auto Fire",
+        })
+    end)
+
+    -- 3) Silent Aim OR Roles ESP (pick Silent Aim for combat phones)
+    pcall(function()
+        window:AddMobileButton({
+            Feature = "Silent Aim",
+            Tooltip = "Silent Aim",
+        })
+    end)
+
+    F.notify("Mobile buttons (API) ready", 2)
 end
 
 F.setupMobileButtons()
@@ -5288,3 +5174,4 @@ end)
 F.notify("Hello again "..LocalPlayer.DisplayName, 3)
 end
 F.buildUI()
+
