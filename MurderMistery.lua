@@ -111,7 +111,9 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
-local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+-- Touch devices (phones/tablets). KeyboardEnabled alone is unreliable on some Android builds.
+local isMobile = UserInputService.TouchEnabled
+    and (not UserInputService.KeyboardEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 API.Config.SupportedGames = {142823291}
 if API.Config.KeySystem then
     API.Config.KeySystem.Enabled = false
@@ -803,32 +805,40 @@ function F.fireGunChannels(gun, originCF, targetCF)
         return false, "bad target"
     end
 
-    -- 1) Force WeaponService aim so GunClient's own FireServer aims at target
+    -- 1) Force WeaponService aim so any client path aims at target
     F.setupWeaponServiceAimHook()
     F.setForceAim(target, 0.25)
 
-    -- 2) Activate tool → GunClient Activated → Shoot:FireServer(origin, GetMouseTargetCFrame())
-    pcall(function() gun:Activate() end)
+    local origin = originCF
+    if typeof(origin) ~= "CFrame" then
+        origin = F.getGunRaycastOriginCF()
+    end
+    if typeof(origin) ~= "CFrame" then
+        local hrp = F.getHRP()
+        origin = hrp and hrp.CFrame or CFrame.new()
+    end
 
-    -- 3) Also fire remote directly (backup on executors that allow it)
     local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
+
+    -- 2) On mobile, GunClient skips Activated for PreferredInput.Touch → MUST FireServer ourselves.
+    --    On PC, Activate still helps the vanilla path; FireServer is the reliable hit path.
+    if not isMobile then
+        pcall(function() gun:Activate() end)
+    end
+
     if shoot then
-        local origin = originCF
-        if typeof(origin) ~= "CFrame" then
-            origin = F.getGunRaycastOriginCF()
-        end
-        if typeof(origin) ~= "CFrame" then
-            local hrp = F.getHRP()
-            origin = hrp and hrp.CFrame or CFrame.new()
-        end
         if shoot:IsA("RemoteEvent") then
-            pcall(function() shoot:FireServer(origin, target) end)
+            local ok = pcall(function() shoot:FireServer(origin, target) end)
+            if ok then return true, "FireServer" end
         elseif shoot:IsA("BindableEvent") then
-            pcall(function() shoot:Fire(origin, target) end)
+            local ok = pcall(function() shoot:Fire(origin, target) end)
+            if ok then return true, "Bindable" end
         end
     end
 
-    return true, "activate+forceAim"
+    -- Last resort: Activate even on mobile (some maps still listen)
+    pcall(function() gun:Activate() end)
+    return true, "forceAim+activate"
 end
 
 function F.spectatePlayer(plr)
@@ -1491,21 +1501,40 @@ function F.autoKillShot(targetPlr)
 end
 
 function F.mobileForceShoot()
-    if F.shouldWaitForCoins() then
-        F.notify("Farming coins first", 2)
+    -- Mobile GunClient ignores Tool.Activated (uses TouchTapInWorld only).
+    -- Always shoot via direct FireServer + forceAim.
+    local murderer = F.getMurderer()
+    if not murderer or not murderer.Character then
+        F.notify("No murderer", 1.5)
         return false
     end
-    local murderer = F.getMurdererCached()
-    if not F.isTargetSafe(murderer) then
-        F.notify("No murderer", 2)
+    local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then
+        F.notify("Murderer dead", 1.5)
         return false
     end
-    local ok = F.happyhubInstakill(murderer)
+
+    local gun = F.findGunEquipped() or F.ensureGunReady(true)
+    if not gun then
+        F.notify("No gun", 1.5)
+        return false
+    end
+
+    local targetPart = F.getMM2TargetPart(murderer.Character)
+    local targetCF = targetPart and (F.predictAim(targetPart) or CFrame.new(targetPart.Position))
+        or CFrame.new(murderer.Character.HumanoidRootPart.Position)
+
+    -- Force WeaponService aim for any client path that still runs
+    F.setupWeaponServiceAimHook()
+    F.setForceAim(targetCF, 0.35)
+
+    local origin = F.getGunRaycastOriginCF()
+    local ok = F.happyhubShoot(origin, targetCF, gun)
     if ok then
-        F.notify("Shot " .. murderer.DisplayName, 1.5)
+        F.notify("Shot " .. (murderer.DisplayName or murderer.Name), 1.2)
         return true
     end
-    F.notify("Fire failed", 3)
+    F.notify("Fire failed", 2)
     return false
 end
 
@@ -4940,47 +4969,35 @@ function F.toggleESPAll()
     F.notify("ESP " .. (newState and "ON" or "OFF"), 2)
 end
 
-function F.createReopenButton()
-    if not isMobile then return end
-
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "HH_ReopenUI"
-    gui.ResetOnSpawn = false
-    gui.IgnoreGuiInset = true
-    gui.DisplayOrder = 999
-    pcall(function() gui.Parent = game:GetService("CoreGui") end)
-    if not gui.Parent then
-        gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-    end
-    F.trackGui(gui)
-
+function F.makeMobileHudButton(parent, text, color, order, onClick)
     local btn = Instance.new("TextButton")
-    btn.Name = "ReopenBtn"
-    btn.Size = UDim2.new(0, 56, 0, 56)
-    btn.Position = UDim2.new(0, 20, 0, 200)
-    btn.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-    btn.TextColor3 = Color3.fromRGB(0, 220, 130)
-    btn.Text = "UI"
-    btn.TextSize = 18
+    btn.Name = "HH_Mob_" .. text
+    btn.Size = UDim2.fromOffset(58, 58)
+    btn.Position = UDim2.new(1, -70, 1, -80 - (order - 1) * 66)
+    btn.AnchorPoint = Vector2.new(0, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+    btn.BackgroundTransparency = 0.12
+    btn.BorderSizePixel = 0
+    btn.Text = text
+    btn.TextColor3 = color
+    btn.TextSize = 12
     btn.Font = Enum.Font.GothamBold
     btn.AutoButtonColor = false
-    btn.BorderSizePixel = 0
     btn.Active = true
-    btn.Parent = gui
+    btn.ZIndex = 50
+    btn.Parent = parent
 
     local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(1, 0)
+    corner.CornerRadius = UDim.new(0, 12)
     corner.Parent = btn
 
     local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(0, 220, 130)
-    stroke.Thickness = 2
+    stroke.Color = color
+    stroke.Thickness = 1.5
+    stroke.Transparency = 0.25
     stroke.Parent = btn
 
-    local dragging = false
-    local dragStart = nil
-    local startPos = nil
-
+    local dragging, dragStart, startPos = false, nil, nil
     btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
             dragStart = input.Position
@@ -4988,83 +5005,132 @@ function F.createReopenButton()
             dragging = false
         end
     end)
-
     UserInputService.InputChanged:Connect(function(input)
         if not dragStart then return end
         if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
             local delta = input.Position - dragStart
-            if delta.Magnitude > 6 then
+            if delta.Magnitude > 8 then
                 dragging = true
-                btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+                btn.Position = UDim2.new(
+                    startPos.X.Scale, startPos.X.Offset + delta.X,
+                    startPos.Y.Scale, startPos.Y.Offset + delta.Y
+                )
             end
         end
     end)
-
     UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if dragStart and not dragging then
+                task.spawn(onClick)
+            end
             dragStart = nil
             dragging = false
         end
     end)
 
-    btn.MouseButton1Click:Connect(function()
-        if dragging then return end
+    return btn
+end
+
+function F.setupMobileButtons()
+    if not isMobile then return end
+
+    -- Own HUD (does not depend on API mobile helpers — works on every executor)
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "HH_MobileHUD"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 1000
+    pcall(function() gui.Parent = game:GetService("CoreGui") end)
+    if not gui.Parent then
+        gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    end
+    F.trackGui(gui)
+    S.mobileHudGui = gui
+
+    -- SHOOT: main combat button for phones
+    F.makeMobileHudButton(gui, "SHOOT", Color3.fromRGB(255, 70, 70), 1, function()
+        F.mobileForceShoot()
+    end)
+
+    -- AUTO: toggle Auto Fire
+    local autoBtn
+    autoBtn = F.makeMobileHudButton(gui, "AUTO", Color3.fromRGB(255, 180, 40), 2, function()
+        AimbotSettings.AutoFire = not AimbotSettings.AutoFire
+        if UI.autoFireRef and UI.autoFireRef.SetState then
+            pcall(function() UI.autoFireRef.SetState(AimbotSettings.AutoFire) end)
+        end
+        if AimbotSettings.AutoFire then
+            -- mirror toggle logic if connection not started via UI
+            if not ConnectionRegistry["autofire"] then
+                local lastShot, lastEquipTry = 0, 0
+                task.spawn(function()
+                    F.ensureGunReady(true)
+                    F.waitForGunAttachment(0.35)
+                end)
+                F.trackConn("autofire", RunService.Heartbeat:Connect(function()
+                    if not AimbotSettings.AutoFire then return end
+                    local gun = F.findGunEquipped()
+                    if not gun then
+                        if tick() - lastEquipTry > 0.5 then
+                            lastEquipTry = tick()
+                            task.spawn(function() F.ensureGunReady(true) end)
+                        end
+                        return
+                    end
+                    local murderer = F.getMurderer()
+                    if not murderer or not murderer.Character then return end
+                    local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
+                    if not hum or hum.Health <= 0 then return end
+                    local targetPart = F.getMM2TargetPart(murderer.Character)
+                    if not targetPart then return end
+                    if tick() - lastShot < 0.12 then return end
+                    lastShot = tick()
+                    F.happyhubFireAtFast(murderer, targetPart)
+                end))
+            end
+            F.notify("Auto Fire ON", 1.2)
+            if autoBtn then autoBtn.TextColor3 = Color3.fromRGB(80, 255, 120) end
+        else
+            F.dropConn("autofire")
+            F.notify("Auto Fire OFF", 1.2)
+            if autoBtn then autoBtn.TextColor3 = Color3.fromRGB(255, 180, 40) end
+        end
+    end)
+
+    -- ESP
+    F.makeMobileHudButton(gui, "ESP", Color3.fromRGB(80, 180, 255), 3, function()
+        F.toggleESPAll()
+    end)
+
+    -- UI toggle
+    F.makeMobileHudButton(gui, "UI", Color3.fromRGB(0, 220, 130), 4, function()
         pcall(function()
             if window and type(window.ToggleUI) == "function" then
                 window:ToggleUI()
             end
         end)
     end)
-end
 
-function F.setupMobileButtons()
-    if not isMobile then return end
-
-    if type(window.AddMobileButton) == "function" then
-        pcall(function() window:ClearMobileButtons() end)
-
-        pcall(function()
+    -- Optional API mobile buttons (if present in current API build)
+    pcall(function()
+        if window and type(window.ClearMobileButtons) == "function" then
+            window:ClearMobileButtons()
+        end
+        if window and type(window.AddMobileButton) == "function" then
             window:AddMobileButton({
                 OnClick = function() task.spawn(F.mobileForceShoot) end,
-                Icon = "rbxassetid://12804017021",
-                Tooltip = "Shoot Murderer"
+                Icon = "rbxassetid://7733964719",
+                Tooltip = "Shoot",
             })
-        end)
-
-        pcall(function()
             window:AddMobileButton({
                 OnClick = function() F.toggleESPAll() end,
-                Icon = "rbxassetid://12804017021",
-                Tooltip = "Toggle ESP"
+                Icon = "rbxassetid://7734053495",
+                Tooltip = "ESP",
             })
-        end)
-    end
+        end
+    end)
 
-    if type(window._makeMobileBtn) == "function" then
-        pcall(function()
-            window._makeMobileBtn("AIM", function()
-                if UI.mm2LockRef and UI.mm2LockRef.SetState and UI.mm2LockRef.GetState then
-                    local current = false
-                    pcall(function() current = UI.mm2LockRef:GetState() end)
-                    pcall(function() UI.mm2LockRef:SetState(not current) end)
-                end
-            end)
-        end)
-        pcall(function()
-            window._makeMobileBtn("ESP", function()
-                F.toggleESPAll()
-            end)
-        end)
-        pcall(function()
-            window._makeMobileBtn("UI", function()
-                if window and type(window.ToggleUI) == "function" then
-                    window:ToggleUI()
-                end
-            end)
-        end)
-    end
-
-    F.createReopenButton()
+    F.notify("Mobile HUD ready · use SHOOT", 2.5)
 end
 
 F.setupMobileButtons()
@@ -5208,6 +5274,8 @@ window:SetConfigSnapshot(F.snapshotSettings)
 window:SetConfigApply(F.applyConfig)
 window:BuildConfigPage()
 
+pcall(function() F.setTheme("Green") end)
+if window.UpdateThemeButtons then pcall(function() window:UpdateThemeButtons() end) end
 
 task.delay(2, function()
     if isMobile then
@@ -5220,4 +5288,3 @@ end)
 F.notify("Hello again "..LocalPlayer.DisplayName, 3)
 end
 F.buildUI()
-
