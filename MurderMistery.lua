@@ -759,18 +759,27 @@ function F.setupWeaponServiceAimHook()
     local function wrapAimMethod(methodName)
         local original = mod[methodName]
         if type(original) ~= "function" then return end
+
+        -- CRITICAL: hookfunction replaces the function in-place.
+        -- Must call the *returned* old fn, never `original` (that is the hook → stack overflow).
+        local hooked = false
         if type(hookfunction) == "function" then
-            pcall(function()
-                hookfunction(original, function(self, ...)
+            local okHook = pcall(function()
+                local old
+                old = hookfunction(original, function(self, ...)
                     local forced = F.getForceAim()
                     if forced then
                         return forced
                     end
-                    return original(self, ...)
+                    return old(self, ...)
                 end)
+                hooked = true
             end)
-        else
-            -- Fallback: replace table method (works if GunClient indexes the table)
+            if not okHook then hooked = false end
+        end
+
+        if not hooked then
+            -- Table replace: GunClient does WeaponService:GetMouseTargetCFrame()
             mod[methodName] = function(self, ...)
                 local forced = F.getForceAim()
                 if forced then
@@ -781,8 +790,9 @@ function F.setupWeaponServiceAimHook()
         end
     end
 
+    -- Only hook the method GunClient uses for PC/mouse shots.
+    -- Do NOT also hook GetTargetPosition with a bad hookfunction (causes recursion chains).
     wrapAimMethod("GetMouseTargetCFrame")
-    wrapAimMethod("GetTargetPosition")
     S.weaponServiceHooked = true
     return true
 end
