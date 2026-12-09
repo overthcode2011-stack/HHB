@@ -221,7 +221,7 @@ local MINI_BOX_ANIM_ID = "rbxassetid://89158965064756"
 local AimbotSettings = {
     MM2LockOn = false, MM2Smooth = 8, MM2Range = 500, MM2Target = "Head",
     TriggerBot = false, TriggerRange = 150, AutoFire = false, WallCheck = true,
-    FOVCircle = false, FOVRadius = 120, AutoKillMurderer = false,
+    FOVCircle = false, FOVRadius = 120, WallBullets = false,
     KillAura = false, KillAuraRange = 22,
 }
 local VisualSettings = {
@@ -1361,7 +1361,8 @@ function F.getWallbangOrigin(targetChar, targetPart)
     else
         dir = dir.Unit
     end
-    return CFrame.new(pos - dir * 2.2 + Vector3.new(0, 0.35, 0))
+    -- Very close to target so server ray is basically point-blank past walls
+    return CFrame.new(pos - dir * 0.85 + Vector3.new(0, 0.2, 0), pos)
 end
 
 function F.getCloseKillOrigin(targetChar, targetPart)
@@ -1430,7 +1431,11 @@ function F.happyhubShoot(originCF, targetCF, gun)
     gun = gun or F.findGunEquipped() or F.ensureGunReady(true)
     if not gun or gun.Parent ~= char then return false end
     if not targetCF then return false end
-    local origin = F.getGunRaycastOriginCF() or originCF
+    -- Prefer caller origin (wallbang) over real gun attachment
+    local origin = originCF
+    if typeof(origin) ~= "CFrame" then
+        origin = F.getGunRaycastOriginCF()
+    end
     local ok = F.fireGunChannels(gun, origin, targetCF)
     return ok and true or false
 end
@@ -1479,16 +1484,70 @@ function F.happyhubFireAt(targetPlr, targetPart)
 end
 
 function F.happyhubInstakill(targetPlr, allowDuringFarm)
+    if not allowDuringFarm and F.shouldWaitForCoins() then return false end
     if not targetPlr or not targetPlr.Character then return false end
     local char = LocalPlayer.Character
     if not char then return false end
     local gun = F.findGunEquipped() or F.ensureGunReady(true)
     if not gun or gun.Parent ~= char then return false end
-    local theirHRP = targetPlr.Character:FindFirstChild("HumanoidRootPart")
-    if not theirHRP then return false end
-    local originCF = F.getGunRaycastOriginCF()
-    if not originCF then return false end
-    return F.happyhubShoot(originCF, CFrame.new(theirHRP.Position), gun)
+
+    local targetPart = F.getMM2TargetPart(targetPlr.Character)
+        or targetPlr.Character:FindFirstChild("Head")
+        or targetPlr.Character:FindFirstChild("HumanoidRootPart")
+    if not targetPart then return false end
+
+    local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
+    local pos = targetPart.Position
+
+    -- Force WeaponService aim hard
+    F.setupWeaponServiceAimHook()
+    F.setForceAim(targetCF, 0.45)
+
+    -- Temporarily move GunRaycastAttachment next to the target (helps client paths)
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local att = hrp and hrp:FindFirstChild("GunRaycastAttachment")
+    local oldAttCF = nil
+    if att and att:IsA("Attachment") then
+        oldAttCF = att.CFrame
+        local myPos = hrp.Position
+        local dir = (pos - myPos)
+        if dir.Magnitude < 0.1 then dir = Vector3.new(0, 0, -1) else dir = dir.Unit end
+        local worldOrigin = pos - dir * 0.9 + Vector3.new(0, 0.15, 0)
+        pcall(function()
+            att.WorldCFrame = CFrame.new(worldOrigin, pos)
+        end)
+    end
+
+    local myHRP = F.getHRP()
+    local from = myHRP and myHRP.Position or pos
+    local dir = (pos - from)
+    if dir.Magnitude < 0.1 then dir = Vector3.new(0, 0, -1) else dir = dir.Unit end
+
+    -- Multiple wallbang origins: point-blank + slight offsets
+    local origins = {
+        CFrame.new(pos - dir * 0.7 + Vector3.new(0, 0.15, 0), pos),
+        CFrame.new(pos - dir * 1.2 + Vector3.new(0, 0.25, 0), pos),
+        CFrame.new(pos + Vector3.new(0, 0.5, 0), pos), -- above head
+        F.getWallbangOrigin(targetPlr.Character, targetPart),
+    }
+
+    local anyOk = false
+    for _, originCF in ipairs(origins) do
+        if typeof(originCF) == "CFrame" then
+            local ok = F.fireGunChannels(gun, originCF, targetCF)
+            if ok then anyOk = true end
+        end
+    end
+
+    -- Also Activate for vanilla path (forceAim already set)
+    pcall(function() gun:Activate() end)
+
+    -- Restore attachment
+    if att and oldAttCF then
+        pcall(function() att.CFrame = oldAttCF end)
+    end
+
+    return anyOk
 end
 
 function F.shootAt(targetPlr, targetPart, wallbang)
@@ -4076,7 +4135,8 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
         end)
         F.trackConn("autofire", RunService.Heartbeat:Connect(function()
             if not AimbotSettings.AutoFire then return end
-            -- Combat is NOT blocked by coin farm (user enabled Auto Fire on purpose)
+            -- Role combat locked while farm is still collecting
+            if F.shouldWaitForCoins() then return end
 
             local gun = F.findGunEquipped()
             if not gun then
@@ -4119,15 +4179,16 @@ end, "Auto shoot Murderer")
 F.registerControl(AimbotSettings, "AutoFire", UI.autoFireRef)
 
 window:CreateLabel(aimbotTab, "Sheriff / Hero")
-UI.autoKillRef = window:CreateToggle(aimbotTab, "Auto Kill", false, function(v)
-    AimbotSettings.AutoKillMurderer = v
+UI.wallBulletsRef = window:CreateToggle(aimbotTab, "Wall Bullets", false, function(v)
+    AimbotSettings.WallBullets = v
     if v then
         local lastShot = 0
         local lastEquipTry = 0
-        F.trackConn("autokill", RunService.Heartbeat:Connect(function()
-            if not AimbotSettings.AutoKillMurderer then return end
+        F.trackConn("wallbullets", RunService.Heartbeat:Connect(function()
+            if not AimbotSettings.WallBullets then return end
+            -- Role combat locked while farm is still collecting
+            if F.shouldWaitForCoins() then return end
 
-            -- Has gun = sheriff/hero enough for this map
             local hasGun = F.findGunEquipped() or F.findGunInBackpack()
             if not hasGun then return end
 
@@ -4149,17 +4210,19 @@ UI.autoKillRef = window:CreateToggle(aimbotTab, "Auto Kill", false, function(v)
             if not targetPart then return end
 
             local now = tick()
-            if now - lastShot < 0.12 then return end
+            if now - lastShot < 0.11 then return end
             lastShot = now
-            F.happyhubFireAtFast(murderer, targetPart)
+
+            -- Wallbang origin → bullets through walls → insta Murderer
+            F.happyhubInstakill(murderer)
         end))
-        F.notify("Auto Kill ON", 1.5)
+        F.notify("Wall Bullets ON", 1.5)
     else
-        F.dropConn("autokill")
-        F.notify("Auto Kill OFF", 1)
+        F.dropConn("wallbullets")
+        F.notify("Wall Bullets OFF", 1)
     end
-end, "Auto shoot Murderer when you have gun")
-F.registerControl(AimbotSettings, "AutoKillMurderer", UI.autoKillRef)
+end, "Bullets go through walls · insta Murderer")
+F.registerControl(AimbotSettings, "WallBullets", UI.wallBulletsRef)
 
 UI.wallCheckRef = window:CreateToggle(aimbotTab, "Wall Check", true, function(v)
     AimbotSettings.WallCheck = v
@@ -4482,11 +4545,11 @@ function F.reapplyActiveFeatures()
             pcall(function() UI.autoFireRef:SetState(true, true) end)
         end
     end
-    if AimbotSettings.AutoKillMurderer then
-        if UI.autoKillRef and UI.autoKillRef.SetState then
-            pcall(function() UI.autoKillRef:SetState(false, true) end)
+    if AimbotSettings.WallBullets then
+        if UI.wallBulletsRef and UI.wallBulletsRef.SetState then
+            pcall(function() UI.wallBulletsRef:SetState(false, true) end)
             task.wait(0.02)
-            pcall(function() UI.autoKillRef:SetState(true, true) end)
+            pcall(function() UI.wallBulletsRef:SetState(true, true) end)
         end
     end
     if MovementSettings.Noclip then
@@ -5057,7 +5120,7 @@ function F.snapshotSettings()
             TriggerBot  = AimbotSettings.TriggerBot,
             TriggerRange= AimbotSettings.TriggerRange,
             AutoFire    = AimbotSettings.AutoFire,
-            AutoKillMurderer = AimbotSettings.AutoKillMurderer,
+            WallBullets = AimbotSettings.WallBullets,
             WallCheck   = AimbotSettings.WallCheck,
             FOVCircle   = AimbotSettings.FOVCircle,
             FOVRadius   = AimbotSettings.FOVRadius,
@@ -5116,6 +5179,10 @@ function F.applyConfig(data)
     if not data then return end
     if data.Aimbot then
         for k, v in pairs(data.Aimbot) do AimbotSettings[k] = v end
+        -- legacy config key
+        if data.Aimbot.AutoKillMurderer ~= nil and data.Aimbot.WallBullets == nil then
+            AimbotSettings.WallBullets = data.Aimbot.AutoKillMurderer
+        end
     end
     if data.Visual then
         for k, v in pairs(data.Visual) do VisualSettings[k] = v end
@@ -5184,4 +5251,3 @@ end)
 F.notify("Hello again "..LocalPlayer.DisplayName, 3)
 end
 F.buildUI()
-
