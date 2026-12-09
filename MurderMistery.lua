@@ -455,17 +455,82 @@ function F.tryDodgeKnife(p1, p2)
 end
 
 function F.setupKnifeDodgeHook()
-    local cs = ReplicatedStorage:FindFirstChild("ClientServices")
-    if not cs then return end
-    local ws = cs:FindFirstChild("WeaponService")
-    if not ws then return end
-    local gunFired = ws:FindFirstChild("GunFired")
-    if not gunFired or not gunFired:IsA("RemoteEvent") then return end
+    -- Path A: WeaponService.GunFired (beam / throw path used on some maps)
+    pcall(function()
+        local cs = ReplicatedStorage:FindFirstChild("ClientServices")
+        local ws = cs and cs:FindFirstChild("WeaponService")
+        local gunFired = ws and ws:FindFirstChild("GunFired")
+        if gunFired and (gunFired:IsA("RemoteEvent") or gunFired:IsA("BindableEvent")) then
+            F.trackConn("knife_dodge", gunFired.OnClientEvent:Connect(function(a, b, c, d)
+                local p1, p2 = b, c
+                if typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+                    p1, p2 = a, b
+                end
+                if typeof(p1) == "Vector3" and typeof(p2) == "Vector3" then
+                    task.spawn(F.tryDodgeKnife, p1, p2)
+                end
+            end))
+        end
+    end)
 
-    F.trackConn("knife_dodge", gunFired.OnClientEvent:Connect(function(handle, p1, p2, part)
-        if typeof(p1) ~= "Vector3" or typeof(p2) ~= "Vector3" then return end
-        task.spawn(F.tryDodgeKnife, p1, p2)
+    -- Path B: watch workspace for thrown knife projectiles (often Attachment / BasePart named *Knife*)
+    F.trackConn("knife_dodge_ws", workspace.ChildAdded:Connect(function(obj)
+        if not MiscSettings.KnifeDodge then return end
+        local n = (obj.Name or ""):lower()
+        local isThrow = n:find("throw", 1, true) or n:find("knife", 1, true) or n:find("projectile", 1, true)
+        if not isThrow then return end
+
+        task.spawn(function()
+            local start = tick()
+            local lastPos = nil
+            while tick() - start < 2.5 and obj and obj.Parent do
+                local pos = nil
+                if obj:IsA("BasePart") then
+                    pos = obj.Position
+                elseif obj:IsA("Model") and obj.PrimaryPart then
+                    pos = obj.PrimaryPart.Position
+                elseif obj:IsA("Attachment") then
+                    pos = obj.WorldPosition
+                else
+                    local p = obj:FindFirstChildWhichIsA("BasePart", true)
+                    if p then pos = p.Position end
+                end
+                if pos then
+                    if lastPos and (pos - lastPos).Magnitude > 0.5 then
+                        F.tryDodgeKnife(lastPos, pos)
+                    end
+                    lastPos = pos
+                end
+                task.wait(0.03)
+            end
+        end)
     end))
+
+    -- Path C: CollectionService tag if present
+    pcall(function()
+        local CS = game:GetService("CollectionService")
+        for _, tag in ipairs({ "ThrowingKnife", "ThrownKnife", "KnifeProjectile" }) do
+            for _, obj in ipairs(CS:GetTagged(tag)) do
+                -- already in world; Heartbeat path covers new ones via GetInstanceAddedSignal
+            end
+            F.trackConn("knife_dodge_tag_" .. tag, CS:GetInstanceAddedSignal(tag):Connect(function(obj)
+                if not MiscSettings.KnifeDodge then return end
+                task.spawn(function()
+                    local start = tick()
+                    local lastPos = nil
+                    while tick() - start < 2.5 and obj and obj.Parent do
+                        local p = obj:IsA("BasePart") and obj
+                            or obj:FindFirstChildWhichIsA("BasePart", true)
+                        if p then
+                            if lastPos then F.tryDodgeKnife(lastPos, p.Position) end
+                            lastPos = p.Position
+                        end
+                        task.wait(0.03)
+                    end
+                end)
+            end))
+        end
+    end)
 end
 
 function F.isGunTool(t)
@@ -4068,58 +4133,98 @@ function F.findKnifeRemotes()
         task.wait(0.12)
         knife = F.getLocalKnife()
     end
-    if not knife then return nil, nil, nil, nil end
-    local events = knife:FindFirstChild("Events") or knife:FindFirstChild("RemoteEvents") or knife
+    if not knife then return nil end
+
+    local events = knife:FindFirstChild("Events")
+        or knife:FindFirstChild("RemoteEvents")
+        or knife:FindFirstChild("Remotes")
+        or knife
+
     local handle = knife:FindFirstChild("Handle")
-    local stabEv = events and (events:FindFirstChild("KnifeStabbed") or events:FindFirstChild("Stab") or events:FindFirstChild("KnifeHit"))
-    local touchEv = events and (events:FindFirstChild("HandleTouched") or events:FindFirstChild("Touched") or events:FindFirstChild("KnifeTouched"))
-    return knife, stabEv, touchEv, handle
+    local function findEv(...)
+        if not events then return nil end
+        for i = 1, select("#", ...) do
+            local name = select(i, ...)
+            local ev = events:FindFirstChild(name)
+            if ev and (ev:IsA("RemoteEvent") or ev:IsA("RemoteFunction") or ev:IsA("BindableEvent")) then
+                return ev
+            end
+        end
+        -- deep search by name fragment
+        for _, d in ipairs(events:GetDescendants()) do
+            if d:IsA("RemoteEvent") or d:IsA("BindableEvent") then
+                local n = d.Name:lower()
+                for i = 1, select("#", ...) do
+                    local want = tostring(select(i, ...)):lower()
+                    if n == want or n:find(want, 1, true) then
+                        return d
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    return {
+        tool = knife,
+        handle = handle,
+        events = events,
+        stab = findEv("KnifeStabbed", "Stab", "KnifeHit", "StabKnife", "Hit"),
+        touch = findEv("HandleTouched", "Touched", "KnifeTouched", "Touch"),
+        throw = findEv("Throw", "ThrowKnife", "KnifeThrow", "Thrown", "Throwing"),
+    }
 end
 
--- Safe multi-signature fire for knife remotes (avoids "expects string got Instance" on many maps/executors)
-function F.safeKnifeFire(remote, target)
-    if not remote then return end
-    pcall(function() remote:FireServer() end)
-    if not target then return end
-    pcall(function() remote:FireServer(target) end)
-    if typeof(target) == "Instance" then
-        pcall(function() remote:FireServer(target.Name) end)
-        if target:IsA("BasePart") then
-            pcall(function() remote:FireServer(target.Position) end)
-            pcall(function() remote:FireServer(CFrame.new(target.Position)) end)
+-- Knife remotes on this map are picky: NEVER spam Instance as arg1.
+-- Legitimate client mostly does FireServer() / FireServer(true) after Activate.
+function F.safeKnifeFire(remote, mode)
+    if not remote then return false end
+    local ok = false
+    if remote:IsA("RemoteEvent") then
+        if mode == "empty" or mode == nil then
+            if pcall(function() remote:FireServer() end) then ok = true end
+        elseif mode == "true" then
+            if pcall(function() remote:FireServer(true) end) then ok = true end
+        elseif mode == "false" then
+            if pcall(function() remote:FireServer(false) end) then ok = true end
+        elseif type(mode) == "string" then
+            if pcall(function() remote:FireServer(mode) end) then ok = true end
+        elseif typeof(mode) == "Vector3" then
+            if pcall(function() remote:FireServer(mode) end) then ok = true end
+            if pcall(function() remote:FireServer(CFrame.new(mode)) end) then ok = true end
+        elseif typeof(mode) == "CFrame" then
+            if pcall(function() remote:FireServer(mode) end) then ok = true end
+            if pcall(function() remote:FireServer(mode.Position) end) then ok = true end
         end
-        local plr = Players:GetPlayerFromCharacter(target.Parent)
-        if plr then
-            pcall(function() remote:FireServer(plr) end)
-            pcall(function() remote:FireServer(plr.UserId) end)
-            pcall(function() remote:FireServer(plr.Name) end)
-        end
+        -- NEVER FireServer(Instance) — causes "expects a string, but Instance was passed"
+    elseif remote:IsA("BindableEvent") then
+        pcall(function() remote:Fire() end)
+        ok = true
     end
+    return ok
 end
 
 function F.serverKillAllTick(rangeLimit)
     if F.shouldWaitForCoins() then return false end
-    local knife, stabEv, touchEv, handle = F.findKnifeRemotes()
-    if not knife then return false end
+    local k = F.findKnifeRemotes()
+    if not k or not k.tool then return false end
+
+    local knife, handle, stabEv, touchEv = k.tool, k.handle, k.stab, k.touch
 
     if knife.Parent ~= LocalPlayer.Character then
         local hum = F.getHumanoid()
         if hum then pcall(function() hum:EquipTool(knife) end) end
-        task.wait(0.04)
-        knife = F.getLocalKnife() or knife
-        handle = knife and knife:FindFirstChild("Handle") or handle
-        local events = knife and (knife:FindFirstChild("Events") or knife:FindFirstChild("RemoteEvents") or knife)
-        if events then
-            stabEv = events:FindFirstChild("KnifeStabbed") or events:FindFirstChild("Stab") or events:FindFirstChild("KnifeHit")
-            touchEv = events:FindFirstChild("HandleTouched") or events:FindFirstChild("Touched") or events:FindFirstChild("KnifeTouched")
-        end
+        task.wait(0.05)
+        k = F.findKnifeRemotes() or k
+        knife, handle, stabEv, touchEv = k.tool, k.handle, k.stab, k.touch
+        if not knife then return false end
     end
 
+    -- Stab path only (no throw): Activate + empty FireServer
     pcall(function() knife:Activate() end)
-    if stabEv then
-        pcall(function() stabEv:FireServer() end)
-        pcall(function() stabEv:FireServer(true) end)
-    end
+    F.safeKnifeFire(stabEv, "empty")
+    F.safeKnifeFire(stabEv, "true")
+    F.safeKnifeFire(touchEv, "empty")
 
     local myHRP = F.getHRP()
     local myPos = myHRP and myHRP.Position
@@ -4142,18 +4247,7 @@ function F.serverKillAllTick(rangeLimit)
                 end
 
                 if inRange then
-                    -- Prefer remotes first (true "server" path, standing still)
-                    if touchEv then
-                        if hrp then F.safeKnifeFire(touchEv, hrp) end
-                        if head then F.safeKnifeFire(touchEv, head) end
-                        if torso then F.safeKnifeFire(touchEv, torso) end
-                        F.safeKnifeFire(touchEv, plr)
-                    end
-                    if stabEv then
-                        F.safeKnifeFire(stabEv, hrp or head or plr)
-                    end
-
-                    -- firetouchinterest only as fallback (can be flaky on some executors)
+                    -- Touch simulation only (no bad remote args)
                     if canTouch and handle then
                         for _, part in ipairs({hrp, head, torso}) do
                             if part then
@@ -4168,6 +4262,40 @@ function F.serverKillAllTick(rangeLimit)
             end
         end
     end
+    return true
+end
+
+-- Throw knife toward a world position (safe signatures only)
+function F.throwKnifeAt(worldPos)
+    if typeof(worldPos) ~= "Vector3" then return false end
+    local k = F.findKnifeRemotes()
+    if not k or not k.tool then return false end
+
+    if k.tool.Parent ~= LocalPlayer.Character then
+        local hum = F.getHumanoid()
+        if hum then pcall(function() hum:EquipTool(k.tool) end) end
+        task.wait(0.05)
+        k = F.findKnifeRemotes() or k
+    end
+    if not k or not k.tool then return false end
+
+    local myHRP = F.getHRP()
+    if not myHRP then return false end
+
+    -- Face the target so Activate() throw uses correct look vector
+    pcall(function()
+        myHRP.CFrame = CFrame.lookAt(myHRP.Position, Vector3.new(worldPos.X, myHRP.Position.Y, worldPos.Z))
+    end)
+
+    if k.throw then
+        F.safeKnifeFire(k.throw, worldPos)
+        F.safeKnifeFire(k.throw, CFrame.new(worldPos))
+        F.safeKnifeFire(k.throw, "empty")
+    end
+
+    -- MM2 often throws on Activate when target is far; only Activate, no Instance args
+    pcall(function() k.tool:Activate() end)
+    F.safeKnifeFire(k.stab, "empty")
     return true
 end
 
@@ -5080,8 +5208,6 @@ window:SetConfigSnapshot(F.snapshotSettings)
 window:SetConfigApply(F.applyConfig)
 window:BuildConfigPage()
 
-pcall(function() F.setTheme("Green") end)
-if window.UpdateThemeButtons then pcall(function() window:UpdateThemeButtons() end) end
 
 task.delay(2, function()
     if isMobile then
