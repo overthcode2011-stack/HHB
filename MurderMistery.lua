@@ -944,14 +944,13 @@ function F.scanForGunShoot()
     end
 end
 
-if isMobile then
-    F.trackThread(task.spawn(function()
-        while true do
-            task.wait(0.4)
-            F.scanForGunShoot()
-        end
-    end))
-end
+-- Scan BindableEvent Shoot on PC and mobile (PC GunClient often uses Bindable)
+F.trackThread(task.spawn(function()
+    while true do
+        task.wait(0.4)
+        F.scanForGunShoot()
+    end
+end))
 
 function F.findGunDrop()
     for _, obj in ipairs(workspace:GetChildren()) do
@@ -1981,7 +1980,7 @@ pcall(function()
     S.getNamecall = getnamecallmethod
 end)
 
--- PC Silent Aim path (old working style — same idea that worked before on PC)
+-- PC Silent Aim path
 function F.silentAimFirePC(murderer, targetPart)
     if not murderer or not targetPart then return false end
     local char = LocalPlayer.Character
@@ -1993,6 +1992,9 @@ function F.silentAimFirePC(murderer, targetPart)
     end
     if not gun or gun.Parent ~= char then return false end
 
+    -- Keep Bindable handler hooked
+    F.scanForGunShoot()
+
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
     local originCF = F.getGunRaycastOriginCF()
     if not originCF then
@@ -2000,33 +2002,36 @@ function F.silentAimFirePC(murderer, targetPart)
         originCF = hrp and hrp.CFrame or CFrame.new(targetPart.Position)
     end
 
-    -- 1) forceAim first
+    -- 1) forceAim FIRST
     F.setupWeaponServiceAimHook()
-    F.setForceAim(targetCF, 0.45)
+    F.setForceAim(targetCF, 0.5)
 
-    -- 2) Activate (vanilla PC path picks up forceAim via WeaponService)
+    -- 2) Activate (WeaponService uses forceAim)
     pcall(function() gun:Activate() end)
 
-    -- 3) Direct FireServer with redirected target (reliable redirect)
+    -- 3) Fire every shoot channel we can find
     local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
     if shoot and shoot:IsA("RemoteEvent") then
         pcall(function() shoot:FireServer(originCF, targetCF) end)
     elseif shoot and shoot:IsA("BindableEvent") then
         pcall(function() shoot:Fire(originCF, targetCF) end)
-    else
-        F.fireGunChannels(gun, originCF, targetCF)
+        -- Also try connections path args rewrite already hooked
+        pcall(function() shoot:Fire(originCF, targetCF) end)
     end
+    F.fireGunChannels(gun, originCF, targetCF)
     return true
 end
 
--- Mobile Silent Aim path (direct FireServer, no reliance on Activate)
+-- Mobile Silent Aim path
 function F.silentAimFireMobile(murderer, targetPart)
     if not murderer or not targetPart then return false end
     return F.happyhubFireAtFast(murderer, targetPart)
 end
 
+-- CRITICAL: do NOT block on gameProcessed (gp).
+-- On PC, clicking with a Tool equipped is often gameProcessed=true,
+-- which was swallowing Silent Aim entirely.
 F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
     if not MiscSettings.SilentAim then return end
     local isClick = input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch
@@ -2040,6 +2045,11 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
     local targetPart = F.getMM2TargetPart(murderer.Character)
     if not targetPart then return end
 
+    -- forceAim immediately on input thread (before Activate processes)
+    local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
+    F.setupWeaponServiceAimHook()
+    F.setForceAim(targetCF, 0.5)
+
     F.trackThread(task.spawn(function()
         if isMobile then
             F.silentAimFireMobile(murderer, targetPart)
@@ -2047,6 +2057,19 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
             F.silentAimFirePC(murderer, targetPart)
         end
     end))
+end))
+
+-- Continuous forceAim while Silent Aim is on (so ANY vanilla shot tracks Murderer)
+F.dropConn("silent_forceaim")
+F.trackConn("silent_forceaim", RunService.RenderStepped:Connect(function()
+    if not MiscSettings.SilentAim then return end
+    if F.shouldWaitForCoins() then return end
+    local murderer = F.getMurdererCached()
+    if not F.isTargetSafe(murderer) then return end
+    local targetPart = F.getMM2TargetPart(murderer.Character)
+    if not targetPart then return end
+    local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
+    F.setForceAim(targetCF, 0.12)
 end))
 
 function F.equipKnife()
