@@ -815,9 +815,9 @@ function F.fireGunChannels(gun, originCF, targetCF)
         return false, "bad target"
     end
 
-    -- 1) Force WeaponService aim so any client path aims at target
+    -- ORDER: hook + forceAim FIRST, then any Activate / FireServer
     F.setupWeaponServiceAimHook()
-    F.setForceAim(target, 0.25)
+    F.setForceAim(target, 0.5)
 
     local origin = originCF
     if typeof(origin) ~= "CFrame" then
@@ -830,25 +830,40 @@ function F.fireGunChannels(gun, originCF, targetCF)
 
     local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
 
-    -- 2) On mobile, GunClient skips Activated for PreferredInput.Touch → MUST FireServer ourselves.
-    --    On PC, Activate still helps the vanilla path; FireServer is the reliable hit path.
-    if not isMobile then
-        pcall(function() gun:Activate() end)
-    end
-
+    -- FireServer first (authoritative), Activate second (vanilla path + forceAim)
+    local fired = false
     if shoot then
         if shoot:IsA("RemoteEvent") then
-            local ok = pcall(function() shoot:FireServer(origin, target) end)
-            if ok then return true, "FireServer" end
+            -- Try common signatures
+            if pcall(function() shoot:FireServer(origin, target) end) then fired = true end
+            if not fired then pcall(function() shoot:FireServer(target) end) end
+            if not fired then pcall(function() shoot:FireServer(origin.Position, target.Position) end) end
         elseif shoot:IsA("BindableEvent") then
-            local ok = pcall(function() shoot:Fire(origin, target) end)
-            if ok then return true, "Bindable" end
+            if pcall(function() shoot:Fire(origin, target) end) then fired = true end
+            if not fired then pcall(function() shoot:Fire(target) end) end
+        elseif shoot:IsA("RemoteFunction") then
+            pcall(function() shoot:InvokeServer(origin, target) end)
+            fired = true
         end
     end
 
-    -- Last resort: Activate even on mobile (some maps still listen)
+    -- Also scan nested shoot channels
+    if not fired then
+        local channels = F.collectShootChannels(gun)
+        for _, ch in ipairs(channels) do
+            local obj, kind = ch.obj, ch.kind
+            if kind == "RemoteEvent" then
+                if pcall(function() obj:FireServer(origin, target) end) then fired = true break end
+            elseif kind == "BindableEvent" then
+                if pcall(function() obj:Fire(origin, target) end) then fired = true break end
+            elseif kind == "RemoteFunction" then
+                if pcall(function() obj:InvokeServer(origin, target) end) then fired = true break end
+            end
+        end
+    end
+
     pcall(function() gun:Activate() end)
-    return true, "forceAim+activate"
+    return true, fired and "FireServer" or "forceAim+activate"
 end
 
 function F.spectatePlayer(plr)
@@ -1983,9 +1998,10 @@ pcall(function()
     S.getNamecall = getnamecallmethod
 end)
 
--- Silent Aim on click:
--- PC: only forceAim so vanilla FireServer gets rewritten by namecall / WeaponService
--- Mobile / no-namecall: direct FireServer (happyhubFireAtFast)
+-- Silent Aim on click (all platforms):
+-- 1) forceAim FIRST (WeaponService / vanilla Activate path)
+-- 2) namecall rewrites vanilla FireServer if installed
+-- 3) always fire our own redirected shot as reliable path
 F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
     if not MiscSettings.SilentAim then return end
@@ -2001,17 +2017,20 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
     local targetPart = F.getMM2TargetPart(murderer.Character)
     if not targetPart then return end
 
+    -- ORDER MATTERS: aim override before any FireServer
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
     F.setupWeaponServiceAimHook()
-    F.setForceAim(targetCF, 0.4)
+    F.setForceAim(targetCF, 0.5)
 
-    -- Mobile or unstable namecall executors: fire ourselves
-    if isMobile or not S.useNamecallSilentAim or not S.silentAimHookInstalled then
-        F.trackThread(task.spawn(function()
-            F.happyhubFireAtFast(murderer, targetPart)
-        end))
-    end
-    -- PC with namecall: do NOT extra FireServer — let vanilla shot be redirected
+    F.trackThread(task.spawn(function()
+        -- Ensure gun ready, then fire with redirected target
+        local gun = F.findGunEquipped()
+        if not gun then
+            gun = F.ensureGunReady(true)
+        end
+        if not gun then return end
+        F.happyhubFireAtFast(murderer, targetPart)
+    end))
 end))
 
 function F.equipKnife()
