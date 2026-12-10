@@ -1899,7 +1899,7 @@ pcall(function()
         end
 
         local rName = (self.Name and self.Name:lower()) or ""
-        if rName ~= "shoot" then
+        if rName ~= "shoot" and not rName:find("shoot", 1, true) then
             return oldNamecall(self, ...)
         end
 
@@ -1908,12 +1908,6 @@ pcall(function()
             return oldNamecall(self, ...)
         end
         if F.shouldWaitForCoins() then
-            return oldNamecall(self, ...)
-        end
-
-        local args = table.pack(...)
-        -- Expected: FireServer(originCFrame, targetCFrame)
-        if args.n < 2 or typeof(args[1]) ~= "CFrame" or typeof(args[2]) ~= "CFrame" then
             return oldNamecall(self, ...)
         end
 
@@ -1927,17 +1921,55 @@ pcall(function()
         end
 
         local myHRP = F.getHRP()
-        local originPos = (myHRP and myHRP.Position) or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position)
-        if not originPos or not F.isVisibleForShot(originPos, targetPart.Position, murderer.Character, murderer) then
-            return oldNamecall(self, ...)
+        local originPos = (myHRP and myHRP.Position)
+            or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position)
+        -- Respect Wall Check for classic silent aim (toggle off to ignore walls)
+        if originPos and AimbotSettings.WallCheck then
+            if not F.isVisibleForShot(originPos, targetPart.Position, murderer.Character, murderer) then
+                return oldNamecall(self, ...)
+            end
         end
 
-        local newTarget = F.predictAim(targetPart)
+        local newTarget = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
         if not newTarget then
             return oldNamecall(self, ...)
         end
 
-        args[2] = newTarget -- only replace target CFrame
+        -- Keep forceAim in sync so WeaponService path also tracks target
+        F.setForceAim(newTarget, 0.35)
+
+        local args = table.pack(...)
+        -- Flexible rewrite: find first CFrame/Vector3 that looks like target and replace
+        local replaced = false
+        if args.n >= 2 then
+            -- Common: FireServer(originCF, targetCF)
+            if typeof(args[1]) == "CFrame" and typeof(args[2]) == "CFrame" then
+                args[2] = newTarget
+                replaced = true
+            elseif typeof(args[1]) == "CFrame" and typeof(args[2]) == "Vector3" then
+                args[2] = newTarget.Position
+                replaced = true
+            elseif typeof(args[1]) == "Vector3" and typeof(args[2]) == "Vector3" then
+                args[2] = newTarget.Position
+                replaced = true
+            elseif typeof(args[1]) == "Vector3" and typeof(args[2]) == "CFrame" then
+                args[2] = newTarget
+                replaced = true
+            end
+        end
+        if not replaced and args.n >= 1 then
+            -- Single-arg variants
+            if typeof(args[1]) == "CFrame" then
+                args[1] = newTarget
+                replaced = true
+            elseif typeof(args[1]) == "Vector3" then
+                args[1] = newTarget.Position
+                replaced = true
+            end
+        end
+        if not replaced then
+            return oldNamecall(self, ...)
+        end
         return oldNamecall(self, table.unpack(args, 1, args.n))
     end
 
@@ -1951,22 +1983,35 @@ pcall(function()
     S.getNamecall = getnamecallmethod
 end)
 
--- Direct silent aim on click (works on Madium without namecall)
+-- Silent Aim on click:
+-- PC: only forceAim so vanilla FireServer gets rewritten by namecall / WeaponService
+-- Mobile / no-namecall: direct FireServer (happyhubFireAtFast)
 F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
     if not MiscSettings.SilentAim then return end
     local isClick = input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch
     if not isClick then return end
+    if F.shouldWaitForCoins() then return end
+
     local murderer = F.getMurderer()
     if not murderer or not murderer.Character then return end
     local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return end
     local targetPart = F.getMM2TargetPart(murderer.Character)
     if not targetPart then return end
-    F.trackThread(task.spawn(function()
-        F.happyhubFireAtFast(murderer, targetPart)
-    end))
+
+    local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
+    F.setupWeaponServiceAimHook()
+    F.setForceAim(targetCF, 0.4)
+
+    -- Mobile or unstable namecall executors: fire ourselves
+    if isMobile or not S.useNamecallSilentAim or not S.silentAimHookInstalled then
+        F.trackThread(task.spawn(function()
+            F.happyhubFireAtFast(murderer, targetPart)
+        end))
+    end
+    -- PC with namecall: do NOT extra FireServer — let vanilla shot be redirected
 end))
 
 function F.equipKnife()
