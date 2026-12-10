@@ -815,9 +815,9 @@ function F.fireGunChannels(gun, originCF, targetCF)
         return false, "bad target"
     end
 
-    -- ORDER: hook + forceAim FIRST, then any Activate / FireServer
+    -- forceAim FIRST so WeaponService / Activate path aims correctly
     F.setupWeaponServiceAimHook()
-    F.setForceAim(target, 0.5)
+    F.setForceAim(target, 0.4)
 
     local origin = originCF
     if typeof(origin) ~= "CFrame" then
@@ -830,40 +830,23 @@ function F.fireGunChannels(gun, originCF, targetCF)
 
     local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
 
-    -- FireServer first (authoritative), Activate second (vanilla path + forceAim)
-    local fired = false
-    if shoot then
-        if shoot:IsA("RemoteEvent") then
-            -- Try common signatures
-            if pcall(function() shoot:FireServer(origin, target) end) then fired = true end
-            if not fired then pcall(function() shoot:FireServer(target) end) end
-            if not fired then pcall(function() shoot:FireServer(origin.Position, target.Position) end) end
-        elseif shoot:IsA("BindableEvent") then
-            if pcall(function() shoot:Fire(origin, target) end) then fired = true end
-            if not fired then pcall(function() shoot:Fire(target) end) end
-        elseif shoot:IsA("RemoteFunction") then
-            pcall(function() shoot:InvokeServer(origin, target) end)
-            fired = true
-        end
+    -- PC vanilla path benefits from Activate; mobile relies on FireServer
+    if not isMobile then
+        pcall(function() gun:Activate() end)
     end
 
-    -- Also scan nested shoot channels
-    if not fired then
-        local channels = F.collectShootChannels(gun)
-        for _, ch in ipairs(channels) do
-            local obj, kind = ch.obj, ch.kind
-            if kind == "RemoteEvent" then
-                if pcall(function() obj:FireServer(origin, target) end) then fired = true break end
-            elseif kind == "BindableEvent" then
-                if pcall(function() obj:Fire(origin, target) end) then fired = true break end
-            elseif kind == "RemoteFunction" then
-                if pcall(function() obj:InvokeServer(origin, target) end) then fired = true break end
-            end
+    if shoot then
+        if shoot:IsA("RemoteEvent") then
+            local ok = pcall(function() shoot:FireServer(origin, target) end)
+            if ok then return true, "FireServer" end
+        elseif shoot:IsA("BindableEvent") then
+            local ok = pcall(function() shoot:Fire(origin, target) end)
+            if ok then return true, "Bindable" end
         end
     end
 
     pcall(function() gun:Activate() end)
-    return true, fired and "FireServer" or "forceAim+activate"
+    return true, "forceAim+activate"
 end
 
 function F.spectatePlayer(plr)
@@ -1998,10 +1981,50 @@ pcall(function()
     S.getNamecall = getnamecallmethod
 end)
 
--- Silent Aim on click (all platforms):
--- 1) forceAim FIRST (WeaponService / vanilla Activate path)
--- 2) namecall rewrites vanilla FireServer if installed
--- 3) always fire our own redirected shot as reliable path
+-- PC Silent Aim path (old working style — same idea that worked before on PC)
+function F.silentAimFirePC(murderer, targetPart)
+    if not murderer or not targetPart then return false end
+    local char = LocalPlayer.Character
+    if not char then return false end
+
+    local gun = F.findGunEquipped()
+    if not gun then
+        gun = F.ensureGunReady(true)
+    end
+    if not gun or gun.Parent ~= char then return false end
+
+    local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
+    local originCF = F.getGunRaycastOriginCF()
+    if not originCF then
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        originCF = hrp and hrp.CFrame or CFrame.new(targetPart.Position)
+    end
+
+    -- 1) forceAim first
+    F.setupWeaponServiceAimHook()
+    F.setForceAim(targetCF, 0.45)
+
+    -- 2) Activate (vanilla PC path picks up forceAim via WeaponService)
+    pcall(function() gun:Activate() end)
+
+    -- 3) Direct FireServer with redirected target (reliable redirect)
+    local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
+    if shoot and shoot:IsA("RemoteEvent") then
+        pcall(function() shoot:FireServer(originCF, targetCF) end)
+    elseif shoot and shoot:IsA("BindableEvent") then
+        pcall(function() shoot:Fire(originCF, targetCF) end)
+    else
+        F.fireGunChannels(gun, originCF, targetCF)
+    end
+    return true
+end
+
+-- Mobile Silent Aim path (direct FireServer, no reliance on Activate)
+function F.silentAimFireMobile(murderer, targetPart)
+    if not murderer or not targetPart then return false end
+    return F.happyhubFireAtFast(murderer, targetPart)
+end
+
 F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
     if not MiscSettings.SilentAim then return end
@@ -2017,19 +2040,12 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
     local targetPart = F.getMM2TargetPart(murderer.Character)
     if not targetPart then return end
 
-    -- ORDER MATTERS: aim override before any FireServer
-    local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
-    F.setupWeaponServiceAimHook()
-    F.setForceAim(targetCF, 0.5)
-
     F.trackThread(task.spawn(function()
-        -- Ensure gun ready, then fire with redirected target
-        local gun = F.findGunEquipped()
-        if not gun then
-            gun = F.ensureGunReady(true)
+        if isMobile then
+            F.silentAimFireMobile(murderer, targetPart)
+        else
+            F.silentAimFirePC(murderer, targetPart)
         end
-        if not gun then return end
-        F.happyhubFireAtFast(murderer, targetPart)
     end))
 end))
 
