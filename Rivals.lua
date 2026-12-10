@@ -317,54 +317,132 @@ local _rsRemotes = ReplicatedStorage:FindFirstChild("Remotes")
 leaveDuelRemote = _rsRemotes and _rsRemotes:FindFirstChild("LeaveDuel")
 respawnNowRemote = _rsRemotes and _rsRemotes:FindFirstChild("RespawnNow")
 
-pcall(function()
-    local mt = getrawmetatable and getrawmetatable(game)
-    if mt and setreadonly and hookmetamethod then
-        setreadonly(mt, false)
-        local oldNamecall = mt.__namecall
-        mt.__namecall = hookmetamethod(game, "__namecall", function(self, ...)
-            if self == leaveDuelRemote then
-                if endMatch then pcall(endMatch) end
-            elseif self == respawnNowRemote then
-                if endMatch and (os.clock() - lastMatchSignal > RESPAWN_CLEAR_WINDOW) then
-                    pcall(endMatch)
-                end
-            end
+-- ===================== MADIUM / STRONG EXECUTOR SAFE HOOKS =====================
+-- Prefer hookfunction(Raycast). Fallback: clean hookmetamethod (no getrawmetatable/setreadonly).
+-- Last resort on unstable namecall executors: soft aim via mouse while SilentAim is on.
 
-            if self == workspace and (AimbotSettings.SilentAim or AimbotSettings.TriggerBot) then
-                local method = getnamecallmethod()
-                if method == "Raycast" then
-                    local origin, direction, params = ...
-                    if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
-                        local cam = workspace.CurrentCamera
-                        local camPos = cam and cam.CFrame.Position
-                        if camPos and (origin - camPos).Magnitude < 15 then
-                            local target = getRedirectTarget()
-                            if target then
-                                local newDir = target.Position - origin
-                                if newDir.Magnitude > 0 then
-                                    return oldNamecall(self, origin, newDir.Unit * direction.Magnitude, params)
-                                end
-                            end
-                        end
-                    end
-                elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist" then
-                    local target = getRedirectTarget()
-                    if target then
-                        local cam = workspace.CurrentCamera
-                        if cam then
-                            local args = table.pack(...)
-                            args[1] = Ray.new(cam.CFrame.Position, (target.Position - cam.CFrame.Position).Unit * 1000)
-                            return oldNamecall(self, table.unpack(args, 1, args.n))
-                        end
+local function isUnstableNamecallExecutor()
+    local name = ""
+    pcall(function()
+        if identifyexecutor then name = tostring(identifyexecutor()) end
+    end)
+    name = string.lower(name or "")
+    if name:find("madium", 1, true) or name:find("medium", 1, true)
+        or name:find("delta", 1, true) or name:find("codex", 1, true)
+        or name:find("fluxus", 1, true) or name:find("hydrogen", 1, true) then
+        return true
+    end
+    if isMobile then return true end
+    if type(hookmetamethod) ~= "function" then return true end
+    return false
+end
+
+local useNamecall = not isUnstableNamecallExecutor()
+local raycastHooked = false
+local namecallHooked = false
+
+local function redirectRay(origin, direction)
+    if not (AimbotSettings.SilentAim or AimbotSettings.TriggerBot) then
+        return nil
+    end
+    if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then
+        return nil
+    end
+    local cam = workspace.CurrentCamera
+    local camPos = cam and cam.CFrame.Position
+    if not camPos or (origin - camPos).Magnitude > 20 then
+        return nil
+    end
+    local target = getRedirectTarget()
+    if not target then return nil end
+    local newDir = target.Position - origin
+    if newDir.Magnitude <= 0 then return nil end
+    return origin, newDir.Unit * math.max(direction.Magnitude, newDir.Magnitude)
+end
+
+-- Path A (preferred on strong executors): hookfunction on workspace.Raycast
+pcall(function()
+    if type(hookfunction) ~= "function" then return end
+    local rayFn = workspace.Raycast
+    if type(rayFn) ~= "function" then return end
+
+    local old
+    if type(newcclosure) == "function" then
+        old = hookfunction(rayFn, newcclosure(function(self, origin, direction, params)
+            local o, d = redirectRay(origin, direction)
+            if o and d then
+                return old(self, o, d, params)
+            end
+            return old(self, origin, direction, params)
+        end))
+    else
+        old = hookfunction(rayFn, function(self, origin, direction, params)
+            local o, d = redirectRay(origin, direction)
+            if o and d then
+                return old(self, o, d, params)
+            end
+            return old(self, origin, direction, params)
+        end)
+    end
+    raycastHooked = true
+end)
+
+-- Path B: clean namecall only (no metatable mutation)
+pcall(function()
+    if not useNamecall then return end
+    if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" then return end
+
+    local oldNamecall
+    local function hookFn(self, ...)
+        local method = getnamecallmethod()
+
+        -- Leave / respawn cleanup
+        if self == leaveDuelRemote then
+            if endMatch then pcall(endMatch) end
+        elseif self == respawnNowRemote then
+            if endMatch and (os.clock() - lastMatchSignal > RESPAWN_CLEAR_WINDOW) then
+                pcall(endMatch)
+            end
+        end
+
+        -- Ray redirect for Silent Aim / TriggerBot
+        if self == workspace and (AimbotSettings.SilentAim or AimbotSettings.TriggerBot) then
+            if method == "Raycast" then
+                local origin, direction, params = ...
+                local o, d = redirectRay(origin, direction)
+                if o and d then
+                    return oldNamecall(self, o, d, params)
+                end
+            elseif method == "FindPartOnRay"
+                or method == "FindPartOnRayWithIgnoreList"
+                or method == "FindPartOnRayWithWhitelist" then
+                local target = getRedirectTarget()
+                if target then
+                    local cam = workspace.CurrentCamera
+                    if cam then
+                        local args = table.pack(...)
+                        args[1] = Ray.new(cam.CFrame.Position, (target.Position - cam.CFrame.Position).Unit * 1000)
+                        return oldNamecall(self, table.unpack(args, 1, args.n))
                     end
                 end
             end
-            return oldNamecall(self, ...)
-        end)
-        setreadonly(mt, true)
+        end
+
+        return oldNamecall(self, ...)
     end
+
+    if type(newcclosure) == "function" then
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(hookFn))
+    else
+        oldNamecall = hookmetamethod(game, "__namecall", hookFn)
+    end
+    namecallHooked = true
 end)
+
+-- Path C: Madium / no stable Raycast hook — soft silent via continuous aim while SA on
+-- (aimViaMouse is defined below; connection is deferred until after that function exists)
+local _pendingSoftSilent = (not raycastHooked) and (not namecallHooked or isUnstableNamecallExecutor())
+
 
 pcall(function()
     if Drawing then
@@ -413,6 +491,18 @@ local function aimViaMouse(part)
     if dist > 200 then moveX = moveX * 0.7; moveY = moveY * 0.7 end
     rotateRigTowards(part)
     pcall(mousemoverel, moveX, moveY)
+end
+
+-- Soft silent fallback for executors where Raycast hooks fail (e.g. some Madium builds)
+if _pendingSoftSilent then
+    RunService.RenderStepped:Connect(function()
+        if not AimbotSettings.SilentAim then return end
+        if not isInMatch() then return end
+        local target = getRedirectTarget()
+        if target then
+            aimViaMouse(target)
+        end
+    end)
 end
 
 local function healthColor(ratio)
@@ -1157,8 +1247,13 @@ end)
 
 win:CreateToggle(aimbotTab, "Silent Aim", AimbotSettings.SilentAim, function(v)
     AimbotSettings.SilentAim = v
-    if v then rebuildRayFilter() end
-    API:Notify(v and "Silent Aim on" or "Silent Aim off")
+    if v then
+        rebuildRayFilter()
+        local path = raycastHooked and "hookfunction" or (namecallHooked and "namecall") or "soft"
+        API:Notify("Silent Aim on · " .. path)
+    else
+        API:Notify("Silent Aim off")
+    end
 end)
 
 win:CreateSlider(aimbotTab, "FOV", 20, 800, AimbotSettings.FOV, function(v) AimbotSettings.FOV = v end)
