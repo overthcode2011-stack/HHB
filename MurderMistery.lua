@@ -508,12 +508,12 @@ function F.setupKnifeDodgeHook()
         end)
     end))
 
-    -- Path C: CollectionService tag if present
+    
     pcall(function()
         local CS = game:GetService("CollectionService")
         for _, tag in ipairs({ "ThrowingKnife", "ThrownKnife", "KnifeProjectile" }) do
             for _, obj in ipairs(CS:GetTagged(tag)) do
-                -- already in world; Heartbeat path covers new ones via GetInstanceAddedSignal
+                
             end
             F.trackConn("knife_dodge_tag_" .. tag, CS:GetInstanceAddedSignal(tag):Connect(function(obj)
                 if not MiscSettings.KnifeDodge then return end
@@ -720,7 +720,6 @@ function F.getGunRaycastOriginCF()
     return hrp.CFrame
 end
 
--- Forced aim used by WeaponService hooks (Madium-safe silent aim)
 S.forceAimCF = nil
 S.forceAimUntil = 0
 S.weaponServiceHooked = false
@@ -760,8 +759,6 @@ function F.setupWeaponServiceAimHook()
         local original = mod[methodName]
         if type(original) ~= "function" then return end
 
-        -- CRITICAL: hookfunction replaces the function in-place.
-        -- Must call the *returned* old fn, never `original` (that is the hook → stack overflow).
         local hooked = false
         if type(hookfunction) == "function" then
             local okHook = pcall(function()
@@ -779,7 +776,7 @@ function F.setupWeaponServiceAimHook()
         end
 
         if not hooked then
-            -- Table replace: GunClient does WeaponService:GetMouseTargetCFrame()
+            
             mod[methodName] = function(self, ...)
                 local forced = F.getForceAim()
                 if forced then
@@ -790,14 +787,12 @@ function F.setupWeaponServiceAimHook()
         end
     end
 
-    -- Only hook the method GunClient uses for PC/mouse shots.
-    -- Do NOT also hook GetTargetPosition with a bad hookfunction (causes recursion chains).
+
     wrapAimMethod("GetMouseTargetCFrame")
     S.weaponServiceHooked = true
     return true
 end
 
--- Install as soon as possible
 task.spawn(function()
     for _ = 1, 10 do
         if F.setupWeaponServiceAimHook() then break end
@@ -815,7 +810,6 @@ function F.fireGunChannels(gun, originCF, targetCF)
         return false, "bad target"
     end
 
-    -- forceAim FIRST so WeaponService / Activate path aims correctly
     F.setupWeaponServiceAimHook()
     F.setForceAim(target, 0.4)
 
@@ -829,8 +823,6 @@ function F.fireGunChannels(gun, originCF, targetCF)
     end
 
     local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
-
-    -- PC vanilla path benefits from Activate; mobile relies on FireServer
     if not isMobile then
         pcall(function() gun:Activate() end)
     end
@@ -944,7 +936,6 @@ function F.scanForGunShoot()
     end
 end
 
--- Scan BindableEvent Shoot on PC and mobile (PC GunClient often uses Bindable)
 F.trackThread(task.spawn(function()
     while true do
         task.wait(0.4)
@@ -995,7 +986,7 @@ function F.isKnifeTool(t)
     if n:find("knife", 1, true) or n:find("blade", 1, true) or n:find("dagger", 1, true) then
         return true
     end
-    -- MM2 knife often has Events/KnifeStabbed or similar
+    
     if t:FindFirstChild("Events") or t:FindFirstChild("KnifeStabbed", true) then
         return true
     end
@@ -1392,7 +1383,7 @@ end
 
 function F.fireGunShootRemote(gun, originCF, targetCF)
     if not gun or not originCF or not targetCF then return false, "bad args" end
-    -- Unified multi-path (handles string-first, CFrame, Vector3, Bindable, etc.)
+
     return F.fireGunChannels(gun, originCF, targetCF)
 end
 
@@ -1590,7 +1581,6 @@ function F.mobileForceShoot()
     local targetCF = targetPart and (F.predictAim(targetPart) or CFrame.new(targetPart.Position))
         or CFrame.new(murderer.Character.HumanoidRootPart.Position)
 
-    -- Force WeaponService aim for any client path that still runs
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.35)
 
@@ -1851,16 +1841,13 @@ function F.stopMusic()
     end
 end
 
--- Madium (and some other executors) corrupt __namecall so that methods like
--- GetNetworkPing / GetPlayerFromCharacter get called on the Shoot RemoteEvent.
--- Detect that and NEVER install a namecall silent-aim hook there.
 local function F_isUnstableNamecallExecutor()
     local name = ""
     pcall(function()
         if identifyexecutor then name = tostring(identifyexecutor()) end
     end)
     name = string.lower(name or "")
-    -- Corrupts game.__namecall (methods end up on RemoteEvent Shoot)
+
     if name:find("madium", 1, true) or name:find("medium", 1, true)
         or name:find("delta", 1, true) or name:find("codex", 1, true)
         or name:find("fluxus", 1, true) or name:find("hydrogen", 1, true) then
@@ -1887,7 +1874,7 @@ pcall(function()
 
     local function hookFn(self, ...)
         local method = getnamecallmethod()
-        -- Forward everything except the one Shoot FireServer we care about
+        
         if method ~= "FireServer" then
             return oldNamecall(self, ...)
         end
@@ -1900,7 +1887,7 @@ pcall(function()
             return oldNamecall(self, ...)
         end
 
-        -- Only rewrite when Silent Aim is on and this is a real client shot
+        
         if not MiscSettings.SilentAim or checkcaller() then
             return oldNamecall(self, ...)
         end
@@ -1920,7 +1907,7 @@ pcall(function()
         local myHRP = F.getHRP()
         local originPos = (myHRP and myHRP.Position)
             or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position)
-        -- Respect Wall Check for classic silent aim (toggle off to ignore walls)
+       
         if originPos and AimbotSettings.WallCheck then
             if not F.isVisibleForShot(originPos, targetPart.Position, murderer.Character, murderer) then
                 return oldNamecall(self, ...)
@@ -1932,14 +1919,14 @@ pcall(function()
             return oldNamecall(self, ...)
         end
 
-        -- Keep forceAim in sync so WeaponService path also tracks target
+        
         F.setForceAim(newTarget, 0.35)
 
         local args = table.pack(...)
-        -- Flexible rewrite: find first CFrame/Vector3 that looks like target and replace
+        
         local replaced = false
         if args.n >= 2 then
-            -- Common: FireServer(originCF, targetCF)
+            
             if typeof(args[1]) == "CFrame" and typeof(args[2]) == "CFrame" then
                 args[2] = newTarget
                 replaced = true
@@ -1955,7 +1942,7 @@ pcall(function()
             end
         end
         if not replaced and args.n >= 1 then
-            -- Single-arg variants
+            
             if typeof(args[1]) == "CFrame" then
                 args[1] = newTarget
                 replaced = true
@@ -1980,7 +1967,7 @@ pcall(function()
     S.getNamecall = getnamecallmethod
 end)
 
--- PC Silent Aim path
+
 function F.silentAimFirePC(murderer, targetPart)
     if not murderer or not targetPart then return false end
     local char = LocalPlayer.Character
@@ -1992,7 +1979,7 @@ function F.silentAimFirePC(murderer, targetPart)
     end
     if not gun or gun.Parent ~= char then return false end
 
-    -- Keep Bindable handler hooked
+    
     F.scanForGunShoot()
 
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
@@ -2002,35 +1989,32 @@ function F.silentAimFirePC(murderer, targetPart)
         originCF = hrp and hrp.CFrame or CFrame.new(targetPart.Position)
     end
 
-    -- 1) forceAim FIRST
+    
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.5)
 
-    -- 2) Activate (WeaponService uses forceAim)
+    
     pcall(function() gun:Activate() end)
 
-    -- 3) Fire every shoot channel we can find
+    
     local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
     if shoot and shoot:IsA("RemoteEvent") then
         pcall(function() shoot:FireServer(originCF, targetCF) end)
     elseif shoot and shoot:IsA("BindableEvent") then
         pcall(function() shoot:Fire(originCF, targetCF) end)
-        -- Also try connections path args rewrite already hooked
+        
         pcall(function() shoot:Fire(originCF, targetCF) end)
     end
     F.fireGunChannels(gun, originCF, targetCF)
     return true
 end
 
--- Mobile Silent Aim path
+
 function F.silentAimFireMobile(murderer, targetPart)
     if not murderer or not targetPart then return false end
     return F.happyhubFireAtFast(murderer, targetPart)
 end
 
--- CRITICAL: do NOT block on gameProcessed (gp).
--- On PC, clicking with a Tool equipped is often gameProcessed=true,
--- which was swallowing Silent Aim entirely.
 F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, gp)
     if not MiscSettings.SilentAim then return end
     local isClick = input.UserInputType == Enum.UserInputType.MouseButton1
@@ -2045,7 +2029,7 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
     local targetPart = F.getMM2TargetPart(murderer.Character)
     if not targetPart then return end
 
-    -- forceAim immediately on input thread (before Activate processes)
+
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.5)
@@ -2059,7 +2043,7 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
     end))
 end))
 
--- Continuous forceAim while Silent Aim is on (so ANY vanilla shot tracks Murderer)
+
 F.dropConn("silent_forceaim")
 F.trackConn("silent_forceaim", RunService.RenderStepped:Connect(function()
     if not MiscSettings.SilentAim then return end
@@ -2117,7 +2101,6 @@ function F.getTpEvent()
 end
 
 function F.fireTeleportToPart(sourcePart, destinationPart)
-    -- This map rejects Instance/Vector3 on TeleportToPart. String-only, minimal.
     local ev = F.getTpEvent()
     if not ev then return false end
     local srcName = (typeof(sourcePart) == "Instance" and sourcePart.Name) or (type(sourcePart) == "string" and sourcePart) or nil
@@ -3655,7 +3638,7 @@ end
 window = nil
 do
     local ok, err = pcall(function()
-        window = API:CreateWindow("Happy Hub", "MM2 · Keyless · by replicatedman")
+        window = API:CreateWindow("Happy Hub", "by @replicatedman")
     end)
     if not ok or not window then
         warn("[HappyHub] CreateWindow failed: " .. tostring(err))
@@ -3677,7 +3660,7 @@ window:CreateImageCard(homeTab, {
     Image = "rbxthumb://type=Asset&id=" .. game.PlaceId .. "&w=420&h=420",
     Title = "Murder mistery 2",
     Subtitle = "by Nikilis",
-    Description = "Murder Mistery · replicatedman · v11.7 API · Open Source proyect",
+    Description = "Murder Mistery · replicatedman · Open Source project",
     Height = 150,
     ImageWidth = 130,
     OnClick = function()
@@ -3712,11 +3695,9 @@ F.registerControl(MiscSettings, "MusicCompanion", UI.musicToggleRef)
 
 window:CreateLabel(homeTab, "Creators")
 window:CreateParagraph(homeTab, "@replicatedman · Developer · Hub Creator")
-window:CreateParagraph(homeTab, "@odecode · Hexagonal Client · Farm Engine")
+window:CreateParagraph(homeTab, "@??? · Hexagonal Client · Farm Engine")
 
 window:CreateLabel(homeTab, "Features")
-window:CreateParagraph(homeTab, "Players · ESP · Movement · Aimbot · Avatar · Farm · Misc · Configs")
-
 window:CreateLabel(playersTab, "Teleport")
 UI.tpAllToggleRef = window:CreateToggle(playersTab, "TP All", false, function(v)
     MovementSettings.TPAll = v
