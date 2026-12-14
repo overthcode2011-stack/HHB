@@ -157,9 +157,9 @@ function ZetaAPI:CreateWindow(config)
     if config.Size then
         windowSize = config.Size
     elseif mobile then
-        windowSize = UDim2.new(0.92, 0, 0.78, 0)
+        windowSize = UDim2.new(0.88, 0, 0.72, 0)
     else
-        windowSize = UDim2.new(0.42, 0, 0.55, 0)
+        windowSize = UDim2.new(0, 520, 0, 380) -- más compacto estilo WindUI
     end
 
     local HubGui = Instance.new("ScreenGui")
@@ -207,13 +207,13 @@ function ZetaAPI:CreateWindow(config)
     BgOverlay.Parent = Window
     mkCorner(BgOverlay, 10)
 
-    -- Sidebar
+    -- Sidebar (más angosta, estilo WindUI)
     local Sidebar = Instance.new("Frame")
     Sidebar.Name = "Sidebar"
     Sidebar.BackgroundColor3 = P.Sidebar
     Sidebar.BackgroundTransparency = 0.45
-    Sidebar.Position = UDim2.new(0, 8, 0, 48)
-    Sidebar.Size = UDim2.new(0.28, 0, 1, -56)
+    Sidebar.Position = UDim2.new(0, 8, 0, 44)
+    Sidebar.Size = UDim2.new(0, 140, 1, -52)
     Sidebar.BorderSizePixel = 0
     Sidebar.ZIndex = 3
     Sidebar.Parent = Window
@@ -225,8 +225,8 @@ function ZetaAPI:CreateWindow(config)
     ContentArea.Name = "ContentArea"
     ContentArea.BackgroundColor3 = P.Content
     ContentArea.BackgroundTransparency = 0.45
-    ContentArea.Position = UDim2.new(0.30, 4, 0, 48)
-    ContentArea.Size = UDim2.new(0.68, -12, 1, -56)
+    ContentArea.Position = UDim2.new(0, 156, 0, 44)
+    ContentArea.Size = UDim2.new(1, -164, 1, -52)
     ContentArea.BorderSizePixel = 0
     ContentArea.ZIndex = 3
     ContentArea.ClipsDescendants = true
@@ -254,7 +254,7 @@ function ZetaAPI:CreateWindow(config)
     local Titlebar = Instance.new("Frame")
     Titlebar.Name = "Titlebar"
     Titlebar.BackgroundTransparency = 1
-    Titlebar.Size = UDim2.new(1, 0, 0, 46)
+    Titlebar.Size = UDim2.new(1, 0, 0, 40)
     Titlebar.ZIndex = 4
     Titlebar.Parent = Window
 
@@ -665,8 +665,8 @@ function ZetaAPI:CreateWindow(config)
         local btn = Instance.new("TextButton")
         btn.BackgroundColor3 = P.Sidebar
         btn.BackgroundTransparency = 1
-        btn.Position = UDim2.new(0.04, 0, 0, navY)
-        btn.Size = UDim2.new(0.92, 0, 0, 34)
+        btn.Position = UDim2.new(0, 6, 0, navY)
+        btn.Size = UDim2.new(1, -12, 0, 32)
         btn.Font = Enum.Font.GothamBold
         btn.Text = ""
         btn.AutoButtonColor = false
@@ -705,7 +705,7 @@ function ZetaAPI:CreateWindow(config)
         end)
 
         navButtons[name] = btn
-        navY = navY + 40
+        navY = navY + 36
 
         if not currentTab then
             self:SelectTab(name)
@@ -753,7 +753,7 @@ function ZetaAPI:CreateWindow(config)
                 row.BackgroundColor3 = P.Element
                 row.BackgroundTransparency = 0.45
                 row.BorderSizePixel = 0
-                row.Size = UDim2.new(1, 0, 0, 46)
+                row.Size = UDim2.new(1, 0, 0, 42)
                 row.LayoutOrder = #section:GetChildren()
                 row.ZIndex = 6
                 row.Parent = section
@@ -761,8 +761,8 @@ function ZetaAPI:CreateWindow(config)
 
                 local titleLbl = Instance.new("TextLabel")
                 titleLbl.BackgroundTransparency = 1
-                titleLbl.Position = UDim2.new(0, 12, 0, 6)
-                titleLbl.Size = UDim2.new(1, -65, 0, 15)
+                titleLbl.Position = UDim2.new(0, 12, 0, 5)
+                titleLbl.Size = UDim2.new(1, -65, 0, 14)
                 titleLbl.Font = Enum.Font.GothamBold
                 titleLbl.Text = opts.Name or "Toggle"
                 titleLbl.TextColor3 = P.Text
@@ -775,8 +775,8 @@ function ZetaAPI:CreateWindow(config)
 
                 local descLbl = Instance.new("TextLabel")
                 descLbl.BackgroundTransparency = 1
-                descLbl.Position = UDim2.new(0, 12, 0, 23)
-                descLbl.Size = UDim2.new(1, -65, 0, 14)
+                descLbl.Position = UDim2.new(0, 12, 0, 21)
+                descLbl.Size = UDim2.new(1, -65, 0, 13)
                 descLbl.Font = Enum.Font.GothamMedium
                 descLbl.Text = opts.Description or ""
                 descLbl.TextColor3 = P.TextDim
@@ -788,8 +788,8 @@ function ZetaAPI:CreateWindow(config)
 
                 local track = Instance.new("Frame")
                 track.BackgroundColor3 = state and P.Accent or P.Border
-                track.Position = UDim2.new(1, -48, 0.5, -9)
-                track.Size = UDim2.new(0, 36, 0, 18)
+                track.Position = UDim2.new(1, -46, 0.5, -8)
+                track.Size = UDim2.new(0, 34, 0, 16)
                 track.ZIndex = 7
                 track.Parent = row
                 mkCorner(track, 9)
