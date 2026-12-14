@@ -4,7 +4,7 @@ ZetaAPI._lastWindow = nil
 
 local _hubName      = "ZETA HUB"
 local _icon         = "17451423471"
-local _background   = "113007182018933"
+local _background   = ""
 local _transparency = 0.45
 
 local Players          = game:GetService("Players")
