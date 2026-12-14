@@ -170,19 +170,11 @@ local function createScreenGui(displayOrder)
 
     if type(gethui) == "function" then
         local ok, hui = pcall(gethui)
-        if ok and hui then
-            parented = tryParent(hui)
-        end
+        if ok and hui then parented = tryParent(hui) end
     end
 
-    if not parented then
-        parented = tryParent(CoreGui)
-    end
-
-    if not parented then
-        pcall(function() gui.Parent = game:GetService("CoreGui") end)
-    end
-
+    if not parented then parented = tryParent(CoreGui) end
+    if not parented then pcall(function() gui.Parent = game:GetService("CoreGui") end) end
     if not parented and LocalPlayer then
         pcall(function() gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 2) end)
     end
@@ -631,6 +623,7 @@ function ZetaAPI:CreateWindow(config)
     ConfirmBtn.MouseButton1Click:Connect(function()
         gui:Destroy()
         if NotifyGui then NotifyGui:Destroy() end
+        if ToggleGui then ToggleGui:Destroy() end
     end)
 
     local dragging, dragStart, startPos
@@ -663,33 +656,8 @@ function ZetaAPI:CreateWindow(config)
         end
     end)
 
-    local isMinimized = false
+    local isMaximized = false
     local normalSize = Window.Size
-    local minSize = UDim2.new(0, WIN_W, 0, TITLE_H)
-
-    minBtn.MouseButton1Click:Connect(function()
-        if isMinimized then return end
-        isMinimized = true
-        tween(Window, {Size = minSize}, 0.2)
-        tween(Shadow, {Size = UDim2.new(0, WIN_W + 28, 0, TITLE_H + 28)}, 0.2)
-        Sidebar.Visible = false
-        ContentArea.Visible = false
-    end)
-
-    maxBtn.MouseButton1Click:Connect(function()
-        if isMinimized then
-            isMinimized = false
-            tween(Window, {Size = normalSize}, 0.2)
-            tween(Shadow, {Size = UDim2.new(0, normalSize.X.Offset + 28, 0, normalSize.Y.Offset + 28)}, 0.2)
-            Sidebar.Visible = true
-            ContentArea.Visible = true
-        else
-            local big = UDim2.new(0, 600, 0, 450)
-            tween(Window, {Size = big}, 0.2)
-            tween(Shadow, {Size = UDim2.new(0, 628, 0, 478)}, 0.2)
-            normalSize = big
-        end
-    end)
 
     local NotifyGui = createScreenGui(999)
 
@@ -852,6 +820,8 @@ function ZetaAPI:CreateWindow(config)
 
     local WindowAPI = {}
     WindowAPI.__index = WindowAPI
+
+    local ToggleGui, ToggleBtn, ToggleIcon
 
     local function _createTabInternal(name, tabIconId, layoutOrder)
         local Container = Instance.new("ScrollingFrame")
@@ -1521,6 +1491,9 @@ function ZetaAPI:CreateWindow(config)
                     info.icon.Image = "rbxassetid://" .. id
                 end
             end
+            if ToggleIcon then
+                ToggleIcon.Image = "rbxassetid://" .. id
+            end
             saveCfg("Icon", id)
         end
     end
@@ -1542,30 +1515,147 @@ function ZetaAPI:CreateWindow(config)
 
     function WindowAPI:HideUI()
         gui.Enabled = false
+        if ToggleBtn then ToggleBtn.Visible = true end
     end
 
     function WindowAPI:ShowUI()
         gui.Enabled = true
+        if ToggleBtn then ToggleBtn.Visible = false end
     end
 
     function WindowAPI:ToggleUI()
-        gui.Enabled = not gui.Enabled
+        if gui.Enabled then
+            WindowAPI:HideUI()
+        else
+            WindowAPI:ShowUI()
+        end
     end
 
     function WindowAPI:Destroy()
         gui:Destroy()
         if NotifyGui then NotifyGui:Destroy() end
+        if ToggleGui then ToggleGui:Destroy() end
     end
+
+    minBtn.MouseButton1Click:Connect(function()
+        WindowAPI:HideUI()
+    end)
+
+    maxBtn.MouseButton1Click:Connect(function()
+        if isMaximized then
+            isMaximized = false
+            local s = normalSize
+            tween(Window, {Size = s}, 0.2)
+            tween(Shadow, {Size = UDim2.new(0, s.X.Offset + 28, 0, s.Y.Offset + 28)}, 0.2)
+        else
+            isMaximized = true
+            local s = UDim2.new(0, 600, 0, 450)
+            tween(Window, {Size = s}, 0.2)
+            tween(Shadow, {Size = UDim2.new(0, s.X.Offset + 28, 0, s.Y.Offset + 28)}, 0.2)
+        end
+    end)
+
+    ToggleGui = createScreenGui(150)
+
+    ToggleBtn = Instance.new("TextButton")
+    ToggleBtn.Name = "HubToggle"
+    ToggleBtn.BackgroundColor3 = P.Window
+    ToggleBtn.BackgroundTransparency = 0.05
+    ToggleBtn.BorderSizePixel = 0
+    ToggleBtn.Size = UDim2.new(0, 44, 0, 44)
+    ToggleBtn.Text = ""
+    ToggleBtn.AutoButtonColor = false
+    ToggleBtn.Active = true
+    ToggleBtn.Visible = false
+    ToggleBtn.Parent = ToggleGui
+    corner(ToggleBtn, 10)
+
+    local toggleStroke = Instance.new("UIStroke")
+    toggleStroke.Color = P.Border
+    toggleStroke.Transparency = 0.4
+    toggleStroke.Thickness = 1
+    toggleStroke.Parent = ToggleBtn
+
+    ToggleIcon = Instance.new("ImageLabel")
+    ToggleIcon.BackgroundTransparency = 1
+    ToggleIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+    ToggleIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
+    ToggleIcon.Size = UDim2.new(0, 22, 0, 22)
+    ToggleIcon.Image = "rbxassetid://" .. iconId
+    ToggleIcon.ImageColor3 = P.Text
+    ToggleIcon.ScaleType = Enum.ScaleType.Fit
+    ToggleIcon.Parent = ToggleBtn
+
+    local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+    local defaultX = 12
+    local defaultY = math.floor(vp.Y / 2 - 22)
+    local savedX = loadCfg("ToggleXO") or defaultX
+    local savedY = loadCfg("ToggleYO") or defaultY
+    savedX = math.clamp(savedX, 0, vp.X - 44)
+    savedY = math.clamp(savedY, 0, vp.Y - 44)
+    ToggleBtn.Position = UDim2.new(0, savedX, 0, savedY)
+
+    ToggleBtn.MouseEnter:Connect(function()
+        playSnd(sHover)
+        tween(ToggleBtn, {BackgroundColor3 = P.Card, BackgroundTransparency = 0}, 0.12)
+        tween(toggleStroke, {Transparency = 0.2}, 0.12)
+    end)
+    ToggleBtn.MouseLeave:Connect(function()
+        tween(ToggleBtn, {BackgroundColor3 = P.Window, BackgroundTransparency = 0.05}, 0.12)
+        tween(toggleStroke, {Transparency = 0.4}, 0.12)
+    end)
+
+    local tDrag, tDragStart, tStartPos
+    ToggleBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            tDrag = true
+            tDragStart = input.Position
+            tStartPos = ToggleBtn.Position
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if tDrag and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - tDragStart
+            local vp2 = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+            local nx = math.clamp(tStartPos.X.Offset + d.X, 0, vp2.X - 44)
+            local ny = math.clamp(tStartPos.Y.Offset + d.Y, 0, vp2.Y - 44)
+            ToggleBtn.Position = UDim2.new(0, nx, 0, ny)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            if tDrag then
+                saveCfg("ToggleXO", ToggleBtn.Position.X.Offset)
+                saveCfg("ToggleYO", ToggleBtn.Position.Y.Offset)
+            end
+            tDrag = false
+        end
+    end)
+
+    ToggleBtn.MouseButton1Click:Connect(function()
+        WindowAPI:ShowUI()
+    end)
+
+    UserInputService.InputBegan:Connect(function(input, gp)
+        if gp then return end
+        if input.KeyCode == Enum.KeyCode.F3 then
+            WindowAPI:ToggleUI()
+        end
+    end)
 
     function WindowAPI:BuildConfigPage()
         if configPageBuilt then return end
         configPageBuilt = true
 
         local TabSettings = _createTabInternal("Settings", "rbxassetid://9405931578", 1000)
+        local SecConfig = TabSettings:CreateSection("Configuration")
 
-        local SecTheme = TabSettings:CreateSection("Theme")
-
-        SecTheme:CreateDropdown({
+        SecConfig:CreateDropdown({
             Name = "Theme",
             Options = ZetaAPI:GetThemes(),
             Default = currentThemeName,
@@ -1574,8 +1664,6 @@ function ZetaAPI:CreateWindow(config)
                 Notify("Theme: " .. v, 1.5)
             end
         })
-
-        local SecBg = TabSettings:CreateSection("Background")
 
         local bgOptions = { "Ninguno" }
         local sortedNames = {}
@@ -1597,29 +1685,23 @@ function ZetaAPI:CreateWindow(config)
             end
         end
 
-        bgDropdownHandle = SecBg:CreateDropdown({
+        bgDropdownHandle = SecConfig:CreateDropdown({
             Name = "Background",
             Options = bgOptions,
             Default = currentBgName,
             Callback = function(v)
+                suppressThemeBg = true
                 if v == "Ninguno" then
-                    suppressThemeBg = true
                     applyBackground(nil, true)
-                    suppressThemeBg = false
                 else
                     local id = ZetaAPI._backgrounds[v]
-                    if id then
-                        suppressThemeBg = true
-                        applyBackground(id, true)
-                        suppressThemeBg = false
-                    end
+                    if id then applyBackground(id, true) end
                 end
+                suppressThemeBg = false
             end
         })
 
-        local SecMenu = TabSettings:CreateSection("Menu Customization")
-
-        SecMenu:CreateInput({
+        SecConfig:CreateInput({
             Name = "Hub Name",
             Default = hubName,
             Callback = function(t)
@@ -1627,7 +1709,7 @@ function ZetaAPI:CreateWindow(config)
             end
         })
 
-        SecMenu:CreateInput({
+        SecConfig:CreateInput({
             Name = "Icon ID",
             Default = iconId,
             Callback = function(t)
@@ -1635,17 +1717,15 @@ function ZetaAPI:CreateWindow(config)
             end
         })
 
-        local SecConfigs = TabSettings:CreateSection("Save / Load")
-
         ensureFolder()
 
-        local cfgNameHandle = SecConfigs:CreateInput({
+        local cfgNameHandle = SecConfig:CreateInput({
             Name = "Config Name",
             Placeholder = "my_config",
             Default = "default"
         })
 
-        SecConfigs:CreateButton({
+        SecConfig:CreateButton({
             Name = "Save Config",
             Callback = function()
                 ensureFolder()
@@ -1663,6 +1743,7 @@ function ZetaAPI:CreateWindow(config)
                 end
                 data._theme = currentThemeName
                 data._hubName = hubName
+                data._icon = iconId
                 data._background = currentBackgroundId or ""
                 local path = CONFIGS_FOLDER .. "/" .. name .. ".json"
                 if saveJson(path, data) then
@@ -1673,7 +1754,7 @@ function ZetaAPI:CreateWindow(config)
             end
         })
 
-        SecConfigs:CreateButton({
+        SecConfig:CreateButton({
             Name = "Load Config",
             Callback = function()
                 local name = cfgNameHandle:Get()
@@ -1688,6 +1769,7 @@ function ZetaAPI:CreateWindow(config)
                 end
                 if data._theme then ZetaAPI:SetTheme(data._theme) end
                 if data._hubName then WindowAPI:SetName(data._hubName) end
+                if data._icon and data._icon ~= "" then WindowAPI:SetIcon(data._icon) end
                 if data._background and data._background ~= "" then
                     suppressThemeBg = true
                     applyBackground(data._background, true)
@@ -1698,7 +1780,7 @@ function ZetaAPI:CreateWindow(config)
             end
         })
 
-        SecConfigs:CreateButton({
+        SecConfig:CreateButton({
             Name = "Delete Config",
             Callback = function()
                 local name = cfgNameHandle:Get()
@@ -1711,10 +1793,9 @@ function ZetaAPI:CreateWindow(config)
             end
         })
 
-        local SecInfo = TabSettings:CreateSection("About")
-        SecInfo:CreateParagraph({
-            Title = "ZetaEasy API",
-            Content = "Theme-based backgrounds · Local configs\nThemes: " .. table.concat(ZetaAPI:GetThemes(), ", "),
+        SecConfig:CreateParagraph({
+            Title = "About",
+            Content = "ZetaEasy API · Themes + Backgrounds + Configs\nF3 toggle · Minimize shows the hub button"
         })
     end
 
@@ -1732,6 +1813,7 @@ function ZetaAPI:CreateWindow(config)
     if savedIcon and savedIcon ~= "" then
         iconId = savedIcon
         titleIcon.Image = "rbxassetid://" .. savedIcon
+        if ToggleIcon then ToggleIcon.Image = "rbxassetid://" .. savedIcon end
     end
 
     local savedBg = loadCfg("Background")
