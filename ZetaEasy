@@ -2,10 +2,10 @@ local ZetaAPI = {}
 ZetaAPI.__index = ZetaAPI
 ZetaAPI._lastWindow = nil
 
-local _hubName    = "UI template"
-local _icon       = "17451423471"
-local _background = ""
-local DEFAULT_TRANSPARENCY = 0.45
+local _hubName      = "ZETA HUB"
+local _icon         = "17451423471"
+local _background   = "113007182018933"
+local _transparency = 0.45
 
 local Players          = game:GetService("Players")
 local CoreGui          = game:GetService("CoreGui")
@@ -361,6 +361,10 @@ end
 
 function ZetaAPI:CreateWindow(config)
     config = config or {}
+    local hubName      = config.Name or _hubName
+    local iconId       = tostring(config.Icon or _icon)
+    local backgroundId = config.Background ~= nil and config.Background or _background
+    local transparency = config.Transparency ~= nil and tonumber(config.Transparency) or _transparency
     local subtitle     = config.Subtitle or "by @zeta hub"
     local showSettings = config.ShowSettings ~= false
 
@@ -389,7 +393,7 @@ function ZetaAPI:CreateWindow(config)
     local Window = Instance.new("Frame")
     Window.Name = "MainWindow"
     Window.BackgroundColor3 = P.Window
-    Window.BackgroundTransparency = DEFAULT_TRANSPARENCY
+    Window.BackgroundTransparency = transparency
     Window.AnchorPoint = Vector2.new(0.5, 0.5)
     Window.Position = UDim2.new(0.5, 0, 0.5, 0)
     Window.Size = UDim2.new(0, WIN_W, 0, WIN_H)
@@ -415,7 +419,7 @@ function ZetaAPI:CreateWindow(config)
     BgOverlay.Name = "BgOverlay"
     BgOverlay.Size = UDim2.new(1, 0, 1, 0)
     BgOverlay.BackgroundColor3 = P.Window
-    BgOverlay.BackgroundTransparency = DEFAULT_TRANSPARENCY
+    BgOverlay.BackgroundTransparency = transparency
     BgOverlay.BorderSizePixel = 0
     BgOverlay.ZIndex = 2
     BgOverlay.Visible = false
@@ -433,7 +437,7 @@ function ZetaAPI:CreateWindow(config)
     titleIcon.BackgroundTransparency = 1
     titleIcon.Position = UDim2.new(0, 16, 0.5, -9)
     titleIcon.Size = UDim2.new(0, 18, 0, 18)
-    titleIcon.Image = "rbxassetid://" .. tostring(_icon)
+    titleIcon.Image = "rbxassetid://" .. iconId
     titleIcon.ImageColor3 = P.Text
     titleIcon.ScaleType = Enum.ScaleType.Fit
     titleIcon.ZIndex = 6
@@ -444,7 +448,7 @@ function ZetaAPI:CreateWindow(config)
     titleText.Position = UDim2.new(0, 40, 0, 7)
     titleText.Size = UDim2.new(0.5, 0, 0, 16)
     titleText.Font = Enum.Font.GothamBold
-    titleText.Text = _hubName
+    titleText.Text = hubName
     titleText.TextColor3 = P.Text
     titleText.TextSize = 13
     titleText.TextXAlignment = Enum.TextXAlignment.Left
@@ -496,7 +500,7 @@ function ZetaAPI:CreateWindow(config)
     local Sidebar = Instance.new("ScrollingFrame")
     Sidebar.Name = "Sidebar"
     Sidebar.BackgroundColor3 = P.Sidebar
-    Sidebar.BackgroundTransparency = DEFAULT_TRANSPARENCY
+    Sidebar.BackgroundTransparency = transparency
     Sidebar.BorderSizePixel = 0
     Sidebar.Position = UDim2.new(0, SIDE_PAD, 0, TITLE_H)
     Sidebar.Size = UDim2.new(0, SIDE_W, 1, -(TITLE_H + 10))
@@ -519,7 +523,7 @@ function ZetaAPI:CreateWindow(config)
     local ContentArea = Instance.new("Frame")
     ContentArea.Name = "ContentArea"
     ContentArea.BackgroundColor3 = P.Content
-    ContentArea.BackgroundTransparency = DEFAULT_TRANSPARENCY
+    ContentArea.BackgroundTransparency = transparency
     ContentArea.BorderSizePixel = 0
     ContentArea.Position = UDim2.new(0, CONTENT_X, 0, TITLE_H)
     ContentArea.Size = UDim2.new(1, -(CONTENT_X + 8), 1, -(TITLE_H + 10))
@@ -534,20 +538,19 @@ function ZetaAPI:CreateWindow(config)
         ContentArea.BackgroundColor3 = P.Content
         BgOverlay.BackgroundColor3 = P.Window
 
-        if _background and tostring(_background) ~= "" then
-            BgImage.Image = "rbxassetid://" .. tostring(_background)
+        Sidebar.BackgroundTransparency = transparency
+        ContentArea.BackgroundTransparency = transparency
+
+        if backgroundId and tostring(backgroundId) ~= "" then
+            BgImage.Image = "rbxassetid://" .. tostring(backgroundId)
             BgImage.Visible = true
             BgOverlay.Visible = true
-            BgOverlay.BackgroundTransparency = DEFAULT_TRANSPARENCY
+            BgOverlay.BackgroundTransparency = transparency
             Window.BackgroundTransparency = 1
-            Sidebar.BackgroundTransparency = DEFAULT_TRANSPARENCY
-            ContentArea.BackgroundTransparency = DEFAULT_TRANSPARENCY
         else
             BgImage.Visible = false
             BgOverlay.Visible = false
-            Window.BackgroundTransparency = DEFAULT_TRANSPARENCY
-            Sidebar.BackgroundTransparency = DEFAULT_TRANSPARENCY
-            ContentArea.BackgroundTransparency = DEFAULT_TRANSPARENCY
+            Window.BackgroundTransparency = transparency
         end
     end
     updateVisuals()
@@ -710,7 +713,7 @@ function ZetaAPI:CreateWindow(config)
         t1.Position = UDim2.new(0, 40, 0, 8)
         t1.Size = UDim2.new(1, -52, 0, 15)
         t1.Font = Enum.Font.GothamBold
-        t1.Text = _hubName
+        t1.Text = hubName
         t1.TextColor3 = P.Text
         t1.TextSize = 12
         t1.TextXAlignment = Enum.TextXAlignment.Left
@@ -784,6 +787,7 @@ function ZetaAPI:CreateWindow(config)
     WindowAPI.__index = WindowAPI
 
     local ToggleGui, ToggleBtn, ToggleIcon
+    local isTouch = UserInputService.TouchEnabled
 
     local function _createTabInternal(name, tabIconId, layoutOrder)
         local Container = Instance.new("ScrollingFrame")
@@ -828,7 +832,7 @@ function ZetaAPI:CreateWindow(config)
         NavIcon.BackgroundTransparency = 1
         NavIcon.Position = UDim2.new(0, 8, 0.5, -7)
         NavIcon.Size = UDim2.new(0, 14, 0, 14)
-        NavIcon.Image = tabIconId or ("rbxassetid://" .. tostring(_icon))
+        NavIcon.Image = tabIconId or ("rbxassetid://" .. iconId)
         NavIcon.ImageColor3 = P.TextDim
         NavIcon.ZIndex = 6
         NavIcon.Parent = NavBtn
@@ -1440,6 +1444,37 @@ function ZetaAPI:CreateWindow(config)
 
     function WindowAPI:Notify(text, dur) Notify(text, dur) end
 
+    function WindowAPI:SetName(newName)
+        hubName = newName
+        titleText.Text = newName
+    end
+
+    function WindowAPI:SetIcon(newId)
+        local id = tostring(newId):gsub("%D", "")
+        if id ~= "" then
+            iconId = id
+            titleIcon.Image = "rbxassetid://" .. id
+            for _, info in pairs(navButtons) do
+                if info.icon then
+                    info.icon.Image = "rbxassetid://" .. id
+                end
+            end
+            if ToggleIcon then
+                ToggleIcon.Image = "rbxassetid://" .. id
+            end
+        end
+    end
+
+    function WindowAPI:SetBackground(id)
+        backgroundId = id
+        updateVisuals()
+    end
+
+    function WindowAPI:SetTransparency(v)
+        transparency = tonumber(v) or 0.45
+        updateVisuals()
+    end
+
     function WindowAPI:GetControl(name)
         return controlRegistry[name]
     end
@@ -1449,7 +1484,7 @@ function ZetaAPI:CreateWindow(config)
 
     function WindowAPI:HideUI()
         gui.Enabled = false
-        if ToggleBtn then ToggleBtn.Visible = true end
+        if ToggleBtn then ToggleBtn.Visible = isTouch end
     end
 
     function WindowAPI:ShowUI()
@@ -1515,7 +1550,7 @@ function ZetaAPI:CreateWindow(config)
     ToggleIcon.AnchorPoint = Vector2.new(0.5, 0.5)
     ToggleIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
     ToggleIcon.Size = UDim2.new(0, 22, 0, 22)
-    ToggleIcon.Image = "rbxassetid://" .. tostring(_icon)
+    ToggleIcon.Image = "rbxassetid://" .. iconId
     ToggleIcon.ImageColor3 = P.Text
     ToggleIcon.ScaleType = Enum.ScaleType.Fit
     ToggleIcon.Parent = ToggleBtn
