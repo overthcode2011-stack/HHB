@@ -1,6 +1,7 @@
 --[[
-    ZetaEasy API V6.1
-    UI Library limpia + Escala relativa (Mobile Friendly)
+    ZetaEasy API V6.2
+    UI Library completa + Escala relativa (Mobile Friendly)
+    Restaurado: Backgrounds, Ajustes, personalización, etc.
 ]]
 
 local ZetaAPI = {}
@@ -12,7 +13,6 @@ local CoreGui          = game:GetService("CoreGui")
 local TweenService     = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local SoundService     = game:GetService("SoundService")
-local GuiService       = game:GetService("GuiService")
 local LocalPlayer      = Players.LocalPlayer
 
 -- Assets
@@ -59,12 +59,10 @@ local P = {
     Success    = Color3.fromRGB(80, 200, 120),
 }
 
--- Detectar si es móvil
 local function isMobile()
     return UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 end
 
--- Utilidades
 local function mkCorner(inst, radius)
     local c = Instance.new("UICorner")
     c.CornerRadius = UDim.new(0, radius or 6)
@@ -146,25 +144,24 @@ local function stopAllTyping()
 end
 
 -- ============================================================
--- CREACIÓN DE VENTANA (ESCALA RELATIVA)
+-- CREATE WINDOW
 -- ============================================================
 function ZetaAPI:CreateWindow(config)
     config = config or {}
-    local hubName = config.Name or "ZetaEasy API"
-    local iconId  = tostring(config.Icon or "17451423471")
-    local mobile  = isMobile()
+    local hubName   = config.Name or "ZetaEasy API"
+    local subtitle  = config.Subtitle or "by @zeta hub"
+    local iconId    = tostring(config.Icon or "17451423471")
+    local mobile    = isMobile()
 
-    -- Tamaño relativo (funciona bien en PC y móvil)
     local windowSize
     if config.Size then
         windowSize = config.Size
     elseif mobile then
-        windowSize = UDim2.new(0.92, 0, 0.78, 0) -- casi pantalla completa en móvil
+        windowSize = UDim2.new(0.92, 0, 0.78, 0)
     else
-        windowSize = UDim2.new(0.42, 0, 0.55, 0) -- tamaño cómodo en PC
+        windowSize = UDim2.new(0.42, 0, 0.55, 0)
     end
 
-    -- ScreenGui principal
     local HubGui = Instance.new("ScreenGui")
     HubGui.Name = "ZetaEasyAPI"
     HubGui.ResetOnSpawn = false
@@ -173,7 +170,7 @@ function ZetaAPI:CreateWindow(config)
     HubGui.IgnoreGuiInset = true
     HubGui.Parent = CoreGui
 
-    -- Ventana
+    -- Ventana principal
     local Window = Instance.new("Frame")
     Window.Name = "MainWindow"
     Window.BackgroundColor3 = P.Window
@@ -188,13 +185,19 @@ function ZetaAPI:CreateWindow(config)
     mkCorner(Window, 10)
     mkStroke(Window, P.Border, 0.45, 1)
 
-    -- UIScale para que se vea bien en diferentes resoluciones
-    local uiScale = Instance.new("UIScale")
-    uiScale.Scale = 1
-    uiScale.Parent = Window
+    -- Background Image (restaurado)
+    local BgImage = Instance.new("ImageLabel")
+    BgImage.Name = "Background"
+    BgImage.Size = UDim2.new(1, 0, 1, 0)
+    BgImage.BackgroundTransparency = 1
+    BgImage.ZIndex = 1
+    BgImage.Visible = false
+    BgImage.ScaleType = Enum.ScaleType.Crop
+    BgImage.Parent = Window
+    mkCorner(BgImage, 10)
 
-    -- Overlay de fondo
     local BgOverlay = Instance.new("Frame")
+    BgOverlay.Name = "BgOverlay"
     BgOverlay.Size = UDim2.new(1, 0, 1, 0)
     BgOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
     BgOverlay.BackgroundTransparency = 0.25
@@ -202,20 +205,20 @@ function ZetaAPI:CreateWindow(config)
     BgOverlay.Parent = Window
     mkCorner(BgOverlay, 10)
 
-    -- Sidebar (relativo)
+    -- Sidebar
     local Sidebar = Instance.new("Frame")
     Sidebar.Name = "Sidebar"
     Sidebar.BackgroundColor3 = P.Sidebar
     Sidebar.BackgroundTransparency = 0.35
     Sidebar.Position = UDim2.new(0, 8, 0, 48)
-    Sidebar.Size = UDim2.new(0.28, 0, 1, -56) -- 28% del ancho
+    Sidebar.Size = UDim2.new(0.28, 0, 1, -56)
     Sidebar.BorderSizePixel = 0
     Sidebar.ZIndex = 3
     Sidebar.Parent = Window
     mkCorner(Sidebar, 8)
     mkStroke(Sidebar, P.Border, 0.5, 1)
 
-    -- Content Area (relativo)
+    -- Content Area
     local ContentArea = Instance.new("Frame")
     ContentArea.Name = "ContentArea"
     ContentArea.BackgroundColor3 = P.Content
@@ -229,6 +232,22 @@ function ZetaAPI:CreateWindow(config)
     mkCorner(ContentArea, 8)
     mkStroke(ContentArea, P.Border, 0.5, 1)
 
+    -- Función de fondo (restaurada)
+    local function setBackground(id)
+        if id and tostring(id) ~= "" and tostring(id) ~= "nil" then
+            BgImage.Image = "rbxassetid://" .. tostring(id)
+            BgImage.Visible = true
+            BgOverlay.BackgroundTransparency = 0.65
+            Sidebar.BackgroundTransparency = 0.8
+            ContentArea.BackgroundTransparency = 0.8
+        else
+            BgImage.Visible = false
+            BgOverlay.BackgroundTransparency = 0.25
+            Sidebar.BackgroundTransparency = 0.35
+            ContentArea.BackgroundTransparency = 0.35
+        end
+    end
+
     -- Titlebar
     local Titlebar = Instance.new("Frame")
     Titlebar.Name = "Titlebar"
@@ -238,6 +257,7 @@ function ZetaAPI:CreateWindow(config)
     Titlebar.Parent = Window
 
     local titleIcon = Instance.new("ImageLabel")
+    titleIcon.Name = "TitleIcon"
     titleIcon.BackgroundTransparency = 1
     titleIcon.Position = UDim2.new(0, 14, 0.5, -9)
     titleIcon.Size = UDim2.new(0, 18, 0, 18)
@@ -248,6 +268,7 @@ function ZetaAPI:CreateWindow(config)
     titleIcon.Parent = Titlebar
 
     local titleText = Instance.new("TextLabel")
+    titleText.Name = "TitleText"
     titleText.BackgroundTransparency = 1
     titleText.Position = UDim2.new(0, 40, 0, 8)
     titleText.Size = UDim2.new(0.5, 0, 0, 16)
@@ -261,18 +282,19 @@ function ZetaAPI:CreateWindow(config)
     titleText.Parent = Titlebar
 
     local titleSub = Instance.new("TextLabel")
+    titleSub.Name = "TitleSub"
     titleSub.BackgroundTransparency = 1
     titleSub.Position = UDim2.new(0, 40, 0, 24)
     titleSub.Size = UDim2.new(0.5, 0, 0, 13)
     titleSub.Font = Enum.Font.GothamMedium
-    titleSub.Text = config.Subtitle or "ZetaEasy API"
+    titleSub.Text = subtitle
     titleSub.TextColor3 = P.TextDim
     titleSub.TextSize = 10
     titleSub.TextXAlignment = Enum.TextXAlignment.Left
     titleSub.ZIndex = 5
     titleSub.Parent = Titlebar
 
-    -- Botones de control
+    -- Control buttons
     local closeBtn = Instance.new("ImageButton")
     closeBtn.BackgroundTransparency = 1
     closeBtn.Position = UDim2.new(1, -30, 0.5, -8)
@@ -303,7 +325,7 @@ function ZetaAPI:CreateWindow(config)
     minBtn.Parent = Titlebar
     applyHover(minBtn, P.TextDim, P.Text, true)
 
-    -- Modal de confirmación
+    -- Confirm Modal
     local ConfirmOverlay = Instance.new("Frame")
     ConfirmOverlay.Name = "ConfirmOverlay"
     ConfirmOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
@@ -330,7 +352,7 @@ function ZetaAPI:CreateWindow(config)
     ModalTitle.Position = UDim2.new(0, 16, 0, 12)
     ModalTitle.Size = UDim2.new(1, -32, 0, 20)
     ModalTitle.Font = Enum.Font.GothamBold
-    ModalTitle.Text = "Cerrar ventana"
+    ModalTitle.Text = "Close Window"
     ModalTitle.TextColor3 = P.Text
     ModalTitle.TextSize = 14
     ModalTitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -342,7 +364,7 @@ function ZetaAPI:CreateWindow(config)
     ModalDesc.Position = UDim2.new(0, 16, 0, 36)
     ModalDesc.Size = UDim2.new(1, -32, 0, 28)
     ModalDesc.Font = Enum.Font.GothamMedium
-    ModalDesc.Text = "¿Deseas cerrar esta ventana?\nNo podrás abrirla de nuevo."
+    ModalDesc.Text = "Do you want to close this window?\nYou will not be able to open it again."
     ModalDesc.TextColor3 = P.TextDim
     ModalDesc.TextSize = 11
     ModalDesc.TextXAlignment = Enum.TextXAlignment.Left
@@ -355,7 +377,7 @@ function ZetaAPI:CreateWindow(config)
     CancelBtn.Position = UDim2.new(0.05, 0, 1, -40)
     CancelBtn.Size = UDim2.new(0.42, 0, 0, 28)
     CancelBtn.Font = Enum.Font.GothamBold
-    CancelBtn.Text = "Cancelar"
+    CancelBtn.Text = "Cancel"
     CancelBtn.TextColor3 = P.Text
     CancelBtn.TextSize = 12
     CancelBtn.AutoButtonColor = false
@@ -369,7 +391,7 @@ function ZetaAPI:CreateWindow(config)
     CloseConfirmBtn.Position = UDim2.new(0.53, 0, 1, -40)
     CloseConfirmBtn.Size = UDim2.new(0.42, 0, 0, 28)
     CloseConfirmBtn.Font = Enum.Font.GothamBold
-    CloseConfirmBtn.Text = "Cerrar"
+    CloseConfirmBtn.Text = "Close Window"
     CloseConfirmBtn.TextColor3 = P.Danger
     CloseConfirmBtn.TextSize = 12
     CloseConfirmBtn.AutoButtonColor = false
@@ -388,7 +410,7 @@ function ZetaAPI:CreateWindow(config)
         HubGui:Destroy()
     end)
 
-    -- Drag (funciona en PC y móvil)
+    -- Drag
     local dragging, dragStart, startPos
     local function startDrag(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -437,7 +459,6 @@ function ZetaAPI:CreateWindow(config)
             ContentArea.Visible = true
             isMinimized = false
         else
-            -- Maximizar a casi pantalla completa
             local bigger = mobile and UDim2.new(0.96, 0, 0.88, 0) or UDim2.new(0.55, 0, 0.7, 0)
             TweenService:Create(Window, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
                 Size = bigger,
@@ -447,7 +468,7 @@ function ZetaAPI:CreateWindow(config)
         end
     end)
 
-    -- Sistema de notificaciones
+    -- Notifications
     local NotifyGui = Instance.new("ScreenGui")
     NotifyGui.Name = "ZetaNotify"
     NotifyGui.ResetOnSpawn = false
@@ -526,7 +547,7 @@ function ZetaAPI:CreateWindow(config)
     end
 
     -- ============================================================
-    -- SISTEMA DE TABS
+    -- TABS SYSTEM
     -- ============================================================
     local tabs = {}
     local currentTab = nil
@@ -563,7 +584,7 @@ function ZetaAPI:CreateWindow(config)
 
         tabs[name] = container
 
-        -- Botón de navegación
+        -- Nav button
         local btn = Instance.new("TextButton")
         btn.BackgroundColor3 = P.Sidebar
         btn.BackgroundTransparency = 1
@@ -1069,26 +1090,99 @@ function ZetaAPI:CreateWindow(config)
         hubName = newName
     end
 
+    function WindowAPI:SetIcon(newIconId)
+        local id = tostring(newIconId):gsub("%D", "")
+        if id ~= "" then
+            iconId = id
+            titleIcon.Image = "rbxassetid://" .. id
+            for _, btn in pairs(navButtons) do
+                local ic = btn:FindFirstChild("Icon")
+                if ic then
+                    ic.Image = "rbxassetid://" .. id
+                end
+            end
+        end
+    end
+
+    function WindowAPI:SetBackground(id)
+        setBackground(id)
+    end
+
     function WindowAPI:Destroy()
         HubGui:Destroy()
         NotifyGui:Destroy()
     end
 
+    -- ============================================================
+    -- TAB DE AJUSTES AUTOMÁTICA (opcional)
+    -- ============================================================
+    if config.ShowSettings ~= false then
+        local SettingsTab = WindowAPI:CreateTab("Settings")
+        local SecMenu = SettingsTab:CreateSection("Menu Customization")
+
+        SecMenu:CreateInput({
+            Name = "Hub Name",
+            Placeholder = "Enter name...",
+            Default = hubName,
+            Callback = function(text)
+                if text and text ~= "" then
+                    WindowAPI:SetName(text)
+                end
+            end
+        })
+
+        SecMenu:CreateInput({
+            Name = "Icon ID",
+            Placeholder = "rbxassetid number...",
+            Default = iconId,
+            Callback = function(text)
+                WindowAPI:SetIcon(text)
+            end
+        })
+
+        local SecBg = SettingsTab:CreateSection("Background")
+        SecBg:CreateDropdown({
+            Name = "Background",
+            Description = "Choose UI background",
+            Options = {"None", "Default"},
+            Default = "None",
+            Callback = function(v)
+                if v == "None" then
+                    setBackground(nil)
+                elseif v == "Default" then
+                    setBackground("113007182018933")
+                end
+            end
+        })
+
+        SecBg:CreateInput({
+            Name = "Custom Background ID",
+            Placeholder = "Enter image asset ID...",
+            Default = "",
+            Callback = function(text)
+                local id = text:gsub("%D", "")
+                if id ~= "" then
+                    setBackground(id)
+                end
+            end
+        })
+    end
+
     task.defer(function()
-        Notify("Interfaz cargada correctamente.")
+        Notify("System loaded successfully.")
     end)
 
     return setmetatable({}, WindowAPI)
 end
 
 -- ============================================================
--- KEY SYSTEM (opcional)
+-- KEY SYSTEM
 -- ============================================================
 function ZetaAPI:CreateKeySystem(config)
     config = config or {}
     local key = config.Key or "ZETA-PRO-2026"
     local url = config.URL or ""
-    local title = config.Title or "Autenticación Requerida"
+    local title = config.Title or "Authentication Required"
     local mobile = isMobile()
 
     local KeyGui = Instance.new("ScreenGui")
@@ -1125,7 +1219,7 @@ function ZetaAPI:CreateKeySystem(config)
     input.Position = UDim2.new(0, 18, 0, 55)
     input.Size = UDim2.new(1, -36, 0, 34)
     input.Font = Enum.Font.GothamMedium
-    input.PlaceholderText = "Ingresa tu key..."
+    input.PlaceholderText = "Enter your key..."
     input.Text = ""
     input.TextColor3 = P.Text
     input.PlaceholderColor3 = P.TextDim
@@ -1138,7 +1232,7 @@ function ZetaAPI:CreateKeySystem(config)
     btn.Position = UDim2.new(0, 18, 0, 105)
     btn.Size = UDim2.new(1, -36, 0, 34)
     btn.Font = Enum.Font.GothamBold
-    btn.Text = "Verificar"
+    btn.Text = "Verify"
     btn.TextColor3 = P.Window
     btn.TextSize = 13
     btn.AutoButtonColor = false
@@ -1152,7 +1246,7 @@ function ZetaAPI:CreateKeySystem(config)
     getBtn.Position = UDim2.new(0, 18, 0, 150)
     getBtn.Size = UDim2.new(1, -36, 0, 26)
     getBtn.Font = Enum.Font.GothamMedium
-    getBtn.Text = "Obtener Key"
+    getBtn.Text = "Get Key"
     getBtn.TextColor3 = P.TextDim
     getBtn.TextSize = 11
     getBtn.AutoButtonColor = false
@@ -1164,9 +1258,9 @@ function ZetaAPI:CreateKeySystem(config)
     getBtn.MouseButton1Click:Connect(function()
         if url ~= "" and setclipboard then
             setclipboard(url)
-            getBtn.Text = "¡Copiado!"
+            getBtn.Text = "Copied!"
             task.wait(1.2)
-            getBtn.Text = "Obtener Key"
+            getBtn.Text = "Get Key"
         end
     end)
 
@@ -1176,11 +1270,11 @@ function ZetaAPI:CreateKeySystem(config)
             result:Fire(true)
         else
             input.Text = ""
-            input.PlaceholderText = "Key incorrecta"
+            input.PlaceholderText = "Incorrect key"
             btn.BackgroundColor3 = P.Danger
             task.wait(1)
             btn.BackgroundColor3 = P.Accent
-            input.PlaceholderText = "Ingresa tu key..."
+            input.PlaceholderText = "Enter your key..."
         end
     end)
 
