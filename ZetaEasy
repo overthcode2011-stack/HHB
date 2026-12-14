@@ -104,6 +104,13 @@ end
 
 local HAS_FS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
 local CFG_FILE = "ZetaEasy_config.json"
+local CONFIGS_FOLDER = "ZetaEasy_Configs"
+
+local function ensureFolder()
+    if type(makefolder) == "function" and type(isfolder) == "function" then
+        if not isfolder(CONFIGS_FOLDER) then pcall(makefolder, CONFIGS_FOLDER) end
+    end
+end
 
 local function loadJson(path)
     if not HAS_FS or not isfile(path) then return nil end
@@ -145,17 +152,16 @@ local function randomGuiName()
     local names = {
         "BubbleChat", "ChatWindow", "PlayerList", "SystemMenu",
         "Notification", "RobloxLoading", "GamepadMenu", "TouchGui",
-        "PerformanceStats", "TopBarApp",
+        "PerformanceStats", "TopBarApp", "Backpack", "CoreScript",
     }
-    local base = names[math.random(1, #names)]
-    return base .. tostring(math.random(100000, 999999))
+    return names[math.random(1, #names)] .. tostring(math.random(100000, 999999))
 end
 
-local function createScreenGui(name)
+local function createScreenGui(displayOrder)
     local gui = Instance.new("ScreenGui")
     gui.Name = randomGuiName()
     gui.ResetOnSpawn = false
-    gui.DisplayOrder = 0
+    gui.DisplayOrder = displayOrder or 0
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     gui.IgnoreGuiInset = true
     protectGui(gui)
@@ -249,8 +255,7 @@ function ZetaAPI:CreateKeySystem(config)
     local url   = config.URL or ""
     local title = config.Title or "Authentication Required"
 
-    local gui = createScreenGui("ZetaKey")
-    gui.DisplayOrder = 50
+    local gui = createScreenGui(50)
 
     local dim = Instance.new("Frame")
     dim.Size = UDim2.new(1, 0, 1, 0)
@@ -346,9 +351,9 @@ end
 
 function ZetaAPI:CreateWindow(config)
     config = config or {}
-    local hubName     = config.Name or "ZETA HUB"
-    local subtitle    = config.Subtitle or "by @zeta hub"
-    local iconId      = tostring(config.Icon or "17451423471")
+    local hubName      = config.Name or "ZETA HUB"
+    local subtitle     = config.Subtitle or "by @zeta hub"
+    local iconId       = tostring(config.Icon or "17451423471")
     local showSettings = config.ShowSettings ~= false
 
     applyPalette(loadCfg("Theme") or "Dark")
@@ -358,8 +363,7 @@ function ZetaAPI:CreateWindow(config)
     local SIDE_W       = 132
     local SIDE_PAD     = 8
 
-    local gui = createScreenGui("ZetaEasyAPI")
-    gui.DisplayOrder = 100
+    local gui = createScreenGui(100)
 
     local Shadow = Instance.new("ImageLabel")
     Shadow.BackgroundTransparency = 1
@@ -659,8 +663,7 @@ function ZetaAPI:CreateWindow(config)
         end
     end)
 
-    local NotifyGui = createScreenGui("ZetaNotify")
-    NotifyGui.DisplayOrder = 999
+    local NotifyGui = createScreenGui(999)
 
     local NotifyRoot = Instance.new("Frame")
     NotifyRoot.BackgroundTransparency = 1
@@ -788,6 +791,9 @@ function ZetaAPI:CreateWindow(config)
 
     local tabs, navButtons, currentTab = {}, {}, nil
     local controlRegistry, openDropdowns = {}, {}
+    local configSnapshotFn, configApplyFn = nil, nil
+    local configPageBuilt = false
+    local userTabCounter = 0
 
     local function closeAllDropdowns()
         for _, fn in ipairs(openDropdowns) do pcall(fn) end
@@ -819,7 +825,7 @@ function ZetaAPI:CreateWindow(config)
     local WindowAPI = {}
     WindowAPI.__index = WindowAPI
 
-    function WindowAPI:CreateTab(name, tabIconId)
+    local function _createTabInternal(name, tabIconId, layoutOrder)
         local Container = Instance.new("ScrollingFrame")
         Container.Name = "Tab_" .. name
         Container.BackgroundTransparency = 1
@@ -852,7 +858,7 @@ function ZetaAPI:CreateWindow(config)
         NavBtn.Size = UDim2.new(1, 0, 0, 34)
         NavBtn.Text = ""
         NavBtn.AutoButtonColor = false
-        NavBtn.LayoutOrder = #navButtons + 1
+        NavBtn.LayoutOrder = layoutOrder or (userTabCounter + 1)
         NavBtn.ZIndex = 5
         NavBtn.Parent = Sidebar
         corner(NavBtn, 6)
@@ -884,12 +890,12 @@ function ZetaAPI:CreateWindow(config)
         hover(NavBtn, P.Sidebar, P.Card, false)
 
         NavBtn.MouseButton1Click:Connect(function()
-            self:SelectTab(name)
+            WindowAPI:SelectTab(name)
         end)
 
         navButtons[name] = {btn = NavBtn, icon = NavIcon, text = NavText}
 
-        if not currentTab then self:SelectTab(name) end
+        if not currentTab then WindowAPI:SelectTab(name) end
 
         local TabAPI = {}
         TabAPI.__index = TabAPI
@@ -1443,6 +1449,11 @@ function ZetaAPI:CreateWindow(config)
         return TabAPI
     end
 
+    function WindowAPI:CreateTab(name, tabIconId, layoutOrder)
+        userTabCounter = userTabCounter + 1
+        return _createTabInternal(name, tabIconId, layoutOrder or userTabCounter)
+    end
+
     function WindowAPI:SelectTab(name)
         if not tabs[name] then return end
         closeAllDropdowns()
@@ -1478,7 +1489,13 @@ function ZetaAPI:CreateWindow(config)
             iconId = id
             titleIcon.Image = "rbxassetid://" .. id
             for _, info in pairs(navButtons) do
-                info.icon.Image = "rbxassetid://" .. id
+                if info.icon then
+                    local nm = info.btn.Name:gsub("Nav_", "")
+                    local info2 = navButtons[nm]
+                    if info2 then
+                        info2.icon.Image = "rbxassetid://" .. id
+                    end
+                end
             end
             saveCfg("Icon", id)
         end
@@ -1495,6 +1512,9 @@ function ZetaAPI:CreateWindow(config)
     function WindowAPI:GetControl(name)
         return controlRegistry[name]
     end
+
+    function WindowAPI:SetConfigSnapshot(fn) configSnapshotFn = fn end
+    function WindowAPI:SetConfigApply(fn) configApplyFn = fn end
 
     function WindowAPI:HideUI()
         gui.Enabled = false
@@ -1513,37 +1533,25 @@ function ZetaAPI:CreateWindow(config)
         if NotifyGui then NotifyGui:Destroy() end
     end
 
-    local function buildSettingsTab()
-        local TabAjustes = WindowAPI:CreateTab("Ajustes")
-        local SecMenu = TabAjustes:CreateSection("Personalización de Menú")
+    function WindowAPI:BuildConfigPage()
+        if configPageBuilt then return end
+        configPageBuilt = true
 
-        SecMenu:CreateInput({
-            Name = "Nombre del Hub",
-            Default = hubName,
-            Callback = function(t)
-                if t ~= "" then WindowAPI:SetName(t) end
-            end
-        })
+        local TabSettings = _createTabInternal("Settings", "rbxassetid://9405931578", 1000)
 
-        SecMenu:CreateInput({
-            Name = "ID del Icono",
-            Default = iconId,
-            Callback = function(t)
-                WindowAPI:SetIcon(t)
-            end
-        })
-
-        local SecTheme = TabAjustes:CreateSection("Tema y Fondo")
+        local SecTheme = TabSettings:CreateSection("Theme")
 
         SecTheme:CreateDropdown({
-            Name = "Tema",
-            Options = THEME_ORDER,
+            Name = "Theme",
+            Options = ZetaAPI:GetThemes(),
             Default = currentThemeName,
             Callback = function(v)
                 ZetaAPI:SetTheme(v)
-                WindowAPI:Notify("Tema: " .. v, 1.5)
+                Notify("Theme: " .. v, 1.5)
             end
         })
+
+        local SecBg = TabSettings:CreateSection("Background")
 
         local bgOptions = { "Ninguno" }
         local sortedNames = {}
@@ -1565,8 +1573,8 @@ function ZetaAPI:CreateWindow(config)
             end
         end
 
-        bgDropdownHandle = SecTheme:CreateDropdown({
-            Name = "Fondo",
+        bgDropdownHandle = SecBg:CreateDropdown({
+            Name = "Background",
             Options = bgOptions,
             Default = currentBgName,
             Callback = function(v)
@@ -1585,10 +1593,104 @@ function ZetaAPI:CreateWindow(config)
             end
         })
 
-        local SecInfo = TabAjustes:CreateSection("Info")
+        local SecMenu = TabSettings:CreateSection("Menu Customization")
+
+        SecMenu:CreateInput({
+            Name = "Hub Name",
+            Default = hubName,
+            Callback = function(t)
+                if t ~= "" then WindowAPI:SetName(t) end
+            end
+        })
+
+        SecMenu:CreateInput({
+            Name = "Icon ID",
+            Default = iconId,
+            Callback = function(t)
+                WindowAPI:SetIcon(t)
+            end
+        })
+
+        local SecConfigs = TabSettings:CreateSection("Save / Load")
+
+        ensureFolder()
+
+        local cfgNameHandle = SecConfigs:CreateInput({
+            Name = "Config Name",
+            Placeholder = "my_config",
+            Default = "default"
+        })
+
+        SecConfigs:CreateButton({
+            Name = "Save Config",
+            Callback = function()
+                ensureFolder()
+                local name = cfgNameHandle:Get()
+                if not name or name == "" then
+                    Notify("Enter a config name", 2)
+                    return
+                end
+                local data = {}
+                if configSnapshotFn then
+                    local ok, snap = pcall(configSnapshotFn)
+                    if ok and type(snap) == "table" then
+                        for k, v in pairs(snap) do data[k] = v end
+                    end
+                end
+                data._theme = currentThemeName
+                data._hubName = hubName
+                data._background = currentBackgroundId or ""
+                local path = CONFIGS_FOLDER .. "/" .. name .. ".json"
+                if saveJson(path, data) then
+                    Notify("Saved · " .. name, 2)
+                else
+                    Notify("Save failed", 2)
+                end
+            end
+        })
+
+        SecConfigs:CreateButton({
+            Name = "Load Config",
+            Callback = function()
+                local name = cfgNameHandle:Get()
+                if not name or name == "" then
+                    Notify("Enter a config name", 2)
+                    return
+                end
+                local data = loadJson(CONFIGS_FOLDER .. "/" .. name .. ".json")
+                if not data then
+                    Notify("Config not found", 2)
+                    return
+                end
+                if data._theme then ZetaAPI:SetTheme(data._theme) end
+                if data._hubName then WindowAPI:SetName(data._hubName) end
+                if data._background and data._background ~= "" then
+                    suppressThemeBg = true
+                    applyBackground(data._background, true)
+                    suppressThemeBg = false
+                end
+                if configApplyFn then pcall(configApplyFn, data) end
+                Notify("Loaded · " .. name, 2)
+            end
+        })
+
+        SecConfigs:CreateButton({
+            Name = "Delete Config",
+            Callback = function()
+                local name = cfgNameHandle:Get()
+                if not name or name == "" then return end
+                local path = CONFIGS_FOLDER .. "/" .. name .. ".json"
+                if HAS_FS and isfile(path) and type(delfile) == "function" then
+                    pcall(delfile, path)
+                    Notify("Deleted · " .. name, 2)
+                end
+            end
+        })
+
+        local SecInfo = TabSettings:CreateSection("About")
         SecInfo:CreateParagraph({
-            Title = "ZetaEasy",
-            Content = "Theme-based backgrounds. Backgrounds are registered by developer."
+            Title = "ZetaEasy API",
+            Content = "Theme-based backgrounds · Local configs · F3 toggle\nThemes: " .. table.concat(ZetaAPI:GetThemes(), ", "),
         })
     end
 
@@ -1620,7 +1722,7 @@ function ZetaAPI:CreateWindow(config)
 
     if showSettings then
         task.defer(function()
-            buildSettingsTab()
+            WindowAPI:BuildConfigPage()
         end)
     end
 
