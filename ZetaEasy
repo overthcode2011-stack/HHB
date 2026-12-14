@@ -2,7 +2,7 @@ local ZetaAPI = {}
 ZetaAPI.__index = ZetaAPI
 ZetaAPI._lastWindow = nil
 
-local _hubName      = "ZETA HUB"
+local _hubName      = "UI template free"
 local _icon         = "17451423471"
 local _background   = ""
 local _transparency = 0.45
