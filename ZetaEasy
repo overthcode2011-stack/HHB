@@ -132,12 +132,13 @@ local function loadCfg(k)
     return d and d[k]
 end
 
-local function getSecureParent()
-    if type(gethui) == "function" then
-        local ok, hui = pcall(gethui)
-        if ok and hui then return hui end
-    end
-    return CoreGui
+local function randomGuiName()
+    local names = {
+        "BubbleChat", "ChatWindow", "PlayerList", "SystemMenu",
+        "Notification", "RobloxLoading", "GamepadMenu", "TouchGui",
+        "PerformanceStats", "TopBarApp", "Backpack", "CoreScript",
+    }
+    return names[math.random(1, #names)] .. tostring(math.random(100000, 999999))
 end
 
 local function protectGui(gui)
@@ -149,15 +150,6 @@ local function protectGui(gui)
     end
 end
 
-local function randomGuiName()
-    local names = {
-        "BubbleChat", "ChatWindow", "PlayerList", "SystemMenu",
-        "Notification", "RobloxLoading", "GamepadMenu", "TouchGui",
-        "PerformanceStats", "TopBarApp", "Backpack", "CoreScript",
-    }
-    return names[math.random(1, #names)] .. tostring(math.random(100000, 999999))
-end
-
 local function createScreenGui(displayOrder)
     local gui = Instance.new("ScreenGui")
     gui.Name = randomGuiName()
@@ -165,8 +157,37 @@ local function createScreenGui(displayOrder)
     gui.DisplayOrder = displayOrder or 0
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     gui.IgnoreGuiInset = true
+
+    local function tryParent(parent)
+        if parent and typeof(parent) == "Instance" then
+            local ok = pcall(function() gui.Parent = parent end)
+            return ok and gui.Parent == parent
+        end
+        return false
+    end
+
+    local parented = false
+
+    if type(gethui) == "function" then
+        local ok, hui = pcall(gethui)
+        if ok and hui then
+            parented = tryParent(hui)
+        end
+    end
+
+    if not parented then
+        parented = tryParent(CoreGui)
+    end
+
+    if not parented then
+        pcall(function() gui.Parent = game:GetService("CoreGui") end)
+    end
+
+    if not parented and LocalPlayer then
+        pcall(function() gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 2) end)
+    end
+
     protectGui(gui)
-    gui.Parent = getSecureParent()
     return gui
 end
 
