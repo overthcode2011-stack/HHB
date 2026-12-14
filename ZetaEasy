@@ -1,5 +1,5 @@
 -- ========================================================
---    ZETAEASY API V8.0 - STANDALONE MODULE
+--    ZETAEASY API V8.1 - STABLE MODULE + LOCAL SAVE
 -- ========================================================
 
 local ZetaAPI = {}
@@ -10,6 +10,7 @@ local CoreGui          = game:GetService("CoreGui")
 local TweenService     = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local SoundService     = game:GetService("SoundService")
+local HttpService      = game:GetService("HttpService")
 local LocalPlayer      = Players.LocalPlayer
 
 -- ============================================================
@@ -32,7 +33,7 @@ local hoverSound  = Instance.new("Sound", SoundService); hoverSound.SoundId = HO
 local toggleSound = Instance.new("Sound", SoundService); toggleSound.SoundId = TOGGLE_SOUND_ID; toggleSound.Volume = 0.4
 
 -- ============================================================
--- PALETA
+-- PALETA (FIXED: Se añadió Border)
 -- ============================================================
 local P = {
     Window     = Color3.fromRGB(15, 15, 15),
@@ -40,11 +41,39 @@ local P = {
     Content    = Color3.fromRGB(28, 28, 28),
     Element    = Color3.fromRGB(38, 38, 38),
     CardHover  = Color3.fromRGB(50, 50, 50),
+    Border     = Color3.fromRGB(60, 60, 60), -- Faltaba esto y causaba el crash
     Accent     = Color3.fromRGB(255, 255, 255),
     Text       = Color3.fromRGB(240, 240, 240),
     TextDim    = Color3.fromRGB(150, 150, 150),
     Danger     = Color3.fromRGB(255, 82, 82),
 }
+
+-- ============================================================
+-- LOCAL STORAGE (Config Save/Load)
+-- ============================================================
+local hasFileSystem = writefile and readfile and isfile
+
+local function saveConfig(key, value)
+    if not hasFileSystem then return end
+    local file = "ZetaEasy_config.json"
+    local data = {}
+    if isfile(file) then
+        local ok, decoded = pcall(function() return HttpService:JSONDecode(readfile(file)) end)
+        if ok and type(decoded) == "table" then data = decoded end
+    end
+    data[key] = value
+    pcall(function() writefile(file, HttpService:JSONEncode(data)) end)
+end
+
+local function loadConfig(key)
+    if not hasFileSystem then return nil end
+    local file = "ZetaEasy_config.json"
+    if isfile(file) then
+        local ok, decoded = pcall(function() return HttpService:JSONDecode(readfile(file)) end)
+        if ok and type(decoded) == "table" then return decoded[key] end
+    end
+    return nil
+end
 
 -- ============================================================
 -- HELPERS & TYPING
@@ -177,11 +206,19 @@ function ZetaAPI:CreateWindow(config)
     BgOverlay.Size = UDim2.new(1, 0, 1, 0); BgOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0); BgOverlay.BackgroundTransparency = 0.45; BgOverlay.ZIndex = 2
     mkCorner(BgOverlay, 10)
 
-    -- Sidebar y Content
-    local Sidebar = Instance.new("Frame", Window)
+    -- Sidebar (ScrollingFrame para evitar superposición)
+    local Sidebar = Instance.new("ScrollingFrame", Window)
     Sidebar.BackgroundColor3 = P.Sidebar; Sidebar.BackgroundTransparency = 0.5
     Sidebar.Position = UDim2.new(0, 8, 0, 44); Sidebar.Size = UDim2.new(0, 140, 1, -52)
-    Sidebar.BorderSizePixel = 0; Sidebar.ZIndex = 3; Sidebar.Parent = Window; mkCorner(Sidebar, 8)
+    Sidebar.BorderSizePixel = 0; Sidebar.ZIndex = 3; Sidebar.ScrollBarThickness = 0
+    Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0); Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    Sidebar.Parent = Window; mkCorner(Sidebar, 8)
+
+    local sideLayout = Instance.new("UIListLayout", Sidebar)
+    sideLayout.Padding = UDim.new(0, 6)
+    sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    local sidePad = Instance.new("UIPadding", Sidebar)
+    sidePad.PaddingTop = UDim.new(0, 8)
 
     local ContentArea = Instance.new("Frame", Window)
     ContentArea.BackgroundColor3 = P.Content; ContentArea.BackgroundTransparency = 0.5
@@ -194,9 +231,11 @@ function ZetaAPI:CreateWindow(config)
             BgImage.Image = "rbxassetid://" .. tostring(id); BgImage.Visible = true
             BgOverlay.BackgroundTransparency = 0.7
             Sidebar.BackgroundTransparency = 0.85; ContentArea.BackgroundTransparency = 0.85
+            saveConfig("Background", tostring(id))
         else
             BgImage.Visible = false; BgOverlay.BackgroundTransparency = 0.45
             Sidebar.BackgroundTransparency = 0.5; ContentArea.BackgroundTransparency = 0.5
+            saveConfig("Background", "")
         end
     end
 
@@ -297,7 +336,6 @@ function ZetaAPI:CreateWindow(config)
     WindowAPI.__index = WindowAPI
     local tabs = {}
     local navButtons = {}
-    local navY = 8
 
     function WindowAPI:CreateTab(name)
         local container = Instance.new("ScrollingFrame", ContentArea); container.Name = name; container.BackgroundTransparency = 1; container.Size = UDim2.new(1, 0, 1, 0)
@@ -306,12 +344,12 @@ function ZetaAPI:CreateWindow(config)
         local layout = Instance.new("UIListLayout", container); layout.Padding = UDim.new(0, 10); layout.SortOrder = Enum.SortOrder.LayoutOrder; layout.Parent = container
         tabs[name] = container
 
-        local btn = Instance.new("TextButton", Sidebar); btn.BackgroundColor3 = P.Sidebar; btn.BackgroundTransparency = 1; btn.Position = UDim2.new(0, 6, 0, navY); btn.Size = UDim2.new(1, -12, 0, 32); btn.Font = Enum.Font.GothamBold; btn.Text = ""; btn.AutoButtonColor = false; btn.ZIndex = 4; mkCorner(btn, 6)
+        local btn = Instance.new("TextButton", Sidebar); btn.BackgroundColor3 = P.Sidebar; btn.BackgroundTransparency = 1; btn.Size = UDim2.new(1, -12, 0, 32); btn.Font = Enum.Font.GothamBold; btn.Text = ""; btn.AutoButtonColor = false; btn.ZIndex = 4; btn.LayoutOrder = #Sidebar:GetChildren(); mkCorner(btn, 6)
         local icon = Instance.new("ImageLabel", btn); icon.Name = "Icon"; icon.BackgroundTransparency = 1; icon.Position = UDim2.new(0, 8, 0.5, -7); icon.Size = UDim2.new(0, 14, 0, 14); icon.Image = "rbxassetid://" .. iconId; icon.ImageColor3 = P.TextDim; icon.ZIndex = 5; icon.Parent = btn
         local text = Instance.new("TextLabel", btn); text.Name = "TextLabel"; text.BackgroundTransparency = 1; text.Position = UDim2.new(0, 28, 0, 0); text.Size = UDim2.new(1, -32, 1, 0); text.Font = Enum.Font.GothamBold; text.Text = name; text.TextColor3 = P.TextDim; text.TextSize = 12; text.TextXAlignment = Enum.TextXAlignment.Left; text.ZIndex = 5; text.Parent = btn
         applyHover(btn, P.Element, P.CardHover, false)
         btn.MouseButton1Click:Connect(function() self:SelectTab(name) end)
-        navButtons[name] = btn; navY = navY + 36
+        navButtons[name] = btn
 
         if not self.ActiveTab then self:SelectTab(name) end
 
@@ -425,40 +463,64 @@ function ZetaAPI:CreateWindow(config)
     
     function WindowAPI:SetName(newName)
         titleText.Text = newName; hubName = newName
+        saveConfig("HubName", newName)
     end
     
     function WindowAPI:SetIcon(newIconId)
         local id = tostring(newIconId):gsub("%D", "")
-        if id ~= "" then iconId = id; titleIcon.Image = "rbxassetid://" .. id; for _, btn in pairs(navButtons) do local ic = btn:FindFirstChild("Icon"); if ic then ic.Image = "rbxassetid://" .. id end end end
+        if id ~= "" then 
+            iconId = id
+            titleIcon.Image = "rbxassetid://" .. id
+            for _, btn in pairs(navButtons) do 
+                local ic = btn:FindFirstChild("Icon")
+                if ic then ic.Image = "rbxassetid://" .. id end 
+            end
+            saveConfig("Icon", id)
+        end
     end
 
-    -- Automáticamente crear la pestaña de Ajustes (Config Page)
+    -- Cargar Configuración Guardada
+    local savedBg = loadConfig("Background")
+    if savedBg and savedBg ~= "" then setBackground(savedBg) end
+    
+    local savedName = loadConfig("HubName")
+    if savedName then WindowAPI:SetName(savedName) end
+    
+    local savedIcon = loadConfig("Icon")
+    if savedIcon then WindowAPI:SetIcon(savedIcon) end
+
+    -- Config Page Automática
     if showSettings then
-        local SettingsTab = WindowAPI:CreateTab("Settings")
+        local SettingsTab = WindowAPI:CreateTab("Ajustes")
         local SecMenu = SettingsTab:CreateSection("Menu Customization")
         
         SecMenu:CreateInput({
-            Name = "Hub Name", Default = hubName,
+            Name = "Nombre del Hub", Default = hubName,
             Callback = function(text) if text ~= "" then WindowAPI:SetName(text) end end
         })
         
         SecMenu:CreateInput({
-            Name = "Icon ID", Default = iconId,
+            Name = "ID del Icono", Default = iconId,
             Callback = function(text) WindowAPI:SetIcon(text) end
         })
 
         local SecBg = SettingsTab:CreateSection("Background")
         SecBg:CreateDropdown({
-            Name = "Background", Options = {"None", "Default"}, Default = "None",
+            Name = "Fondo Predefinido", Options = {"Ninguno", "Default (Cyberpunk)"}, Default = "Ninguno",
             Callback = function(v)
-                if v == "None" then setBackground(nil) 
-                elseif v == "Default" then setBackground("113007182018933") end
+                if v == "Ninguno" then setBackground(nil) 
+                elseif v == "Default (Cyberpunk)" then setBackground("113007182018933") end
             end
         })
         
         SecBg:CreateInput({
-            Name = "Custom Background ID", Placeholder = "rbxassetid...",
+            Name = "ID de Fondo Personalizado", Placeholder = "rbxassetid...",
             Callback = function(text) local id = text:gsub("%D", ""); if id ~= "" then setBackground(id) end end
+        })
+
+        SecBg:CreateButton({
+            Name = "Quitar Fondo",
+            Callback = function() setBackground(nil); WindowAPI:Notify("Fondo eliminado") end
         })
     end
 
