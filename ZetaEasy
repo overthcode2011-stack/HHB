@@ -1,5 +1,5 @@
 -- ========================================================
---    ZETAEASY API V7.0 - DEFINITIVE API EDITION
+--    ZETAEASY API V8.0 - STANDALONE MODULE
 -- ========================================================
 
 local ZetaAPI = {}
@@ -32,7 +32,7 @@ local hoverSound  = Instance.new("Sound", SoundService); hoverSound.SoundId = HO
 local toggleSound = Instance.new("Sound", SoundService); toggleSound.SoundId = TOGGLE_SOUND_ID; toggleSound.Volume = 0.4
 
 -- ============================================================
--- PALETA (MONOMÁTICA, BLANCO Y GRIS)
+-- PALETA
 -- ============================================================
 local P = {
     Window     = Color3.fromRGB(15, 15, 15),
@@ -47,7 +47,7 @@ local P = {
 }
 
 -- ============================================================
--- HELPERS & TYPING SYSTEM
+-- HELPERS & TYPING
 -- ============================================================
 local typingTokens = {}
 local function registerTyping(label, text) table.insert(typingTokens, { Label = label, FullText = text, Token = {} }) end
@@ -86,13 +86,73 @@ local function applyHover(btn, base, hover, isImage)
 end
 
 -- ============================================================
--- CORE API: CREATE WINDOW
+-- API: CREATE KEY SYSTEM
+-- ============================================================
+function ZetaAPI:CreateKeySystem(config)
+    config = config or {}
+    local key = config.Key or "ZETA-PRO-2026"
+    local url = config.URL or ""
+    local title = config.Title or "Autenticación Requerida"
+
+    local KeyGui = Instance.new("ScreenGui", CoreGui)
+    KeyGui.Name = "ZetaKeySystem"; KeyGui.ResetOnSpawn = false; KeyGui.IgnoreGuiInset = true
+
+    local KeyWin = Instance.new("Frame", KeyGui)
+    KeyWin.BackgroundColor3 = P.Window; KeyWin.BackgroundTransparency = 0.1
+    KeyWin.AnchorPoint = Vector2.new(0.5, 0.5); KeyWin.Position = UDim2.new(0.5, 0, 0.5, 0)
+    KeyWin.Size = UDim2.new(0, 320, 0, 210); KeyWin.BorderSizePixel = 0
+    mkCorner(KeyWin, 10)
+
+    local titleLbl = Instance.new("TextLabel", KeyWin)
+    titleLbl.BackgroundTransparency = 1; titleLbl.Position = UDim2.new(0, 18, 0, 16); titleLbl.Size = UDim2.new(1, -36, 0, 22)
+    titleLbl.Font = Enum.Font.GothamBold; titleLbl.Text = title; titleLbl.TextColor3 = P.Text; titleLbl.TextSize = 15; titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    local input = Instance.new("TextBox", KeyWin)
+    input.BackgroundColor3 = P.Element; input.BackgroundTransparency = 0.25
+    input.Position = UDim2.new(0, 18, 0, 55); input.Size = UDim2.new(1, -36, 0, 34)
+    input.Font = Enum.Font.GothamMedium; input.PlaceholderText = "Introduce la Key..."; input.Text = ""
+    input.TextColor3 = P.Text; input.PlaceholderColor3 = P.TextDim; input.TextSize = 13
+    mkCorner(input, 6)
+
+    local btn = Instance.new("TextButton", KeyWin)
+    btn.BackgroundColor3 = P.Accent; btn.Position = UDim2.new(0, 18, 0, 105); btn.Size = UDim2.new(1, -36, 0, 34)
+    btn.Font = Enum.Font.GothamBold; btn.Text = "Verificar"; btn.TextColor3 = P.Window; btn.TextSize = 13; btn.AutoButtonColor = false
+    mkCorner(btn, 6); applyHover(btn, P.Accent, Color3.fromRGB(230, 230, 230), false)
+
+    local getBtn = Instance.new("TextButton", KeyWin)
+    getBtn.BackgroundColor3 = P.Element; getBtn.BackgroundTransparency = 0.3
+    getBtn.Position = UDim2.new(0, 18, 0, 150); getBtn.Size = UDim2.new(1, -36, 0, 28)
+    getBtn.Font = Enum.Font.GothamMedium; getBtn.Text = "Obtener Key"; getBtn.TextColor3 = P.TextDim; getBtn.TextSize = 11; getBtn.AutoButtonColor = false
+    mkCorner(getBtn, 6)
+
+    local result = Instance.new("BindableEvent")
+    
+    getBtn.MouseButton1Click:Connect(function()
+        if url ~= "" and setclipboard then setclipboard(url); getBtn.Text = "¡Copiado!"; task.wait(1.2); getBtn.Text = "Obtener Key" end
+    end)
+    
+    btn.MouseButton1Click:Connect(function()
+        if input.Text == key then
+            KeyGui:Destroy(); result:Fire(true)
+        else
+            input.Text = ""; input.PlaceholderText = "Key incorrecta"
+            btn.BackgroundColor3 = P.Danger
+            task.wait(1); btn.BackgroundColor3 = P.Accent; input.PlaceholderText = "Introduce la Key..."
+        end
+    end)
+
+    return result
+end
+
+-- ============================================================
+-- API: CREATE WINDOW
 -- ============================================================
 function ZetaAPI:CreateWindow(config)
     config = config or {}
     local hubName = config.Name or "ZetaEasy API"
     local subtitle = config.Subtitle or "by @zeta hub"
     local iconId = tostring(config.Icon or "17451423471")
+    local showSettings = config.ShowSettings ~= false
     
     local HubGui = Instance.new("ScreenGui")
     HubGui.Name = "ZetaEasyAPI"; HubGui.ResetOnSpawn = false
@@ -102,12 +162,11 @@ function ZetaAPI:CreateWindow(config)
     -- Ventana Principal
     local Window = Instance.new("Frame")
     Window.Name = "MainWindow"
-    Window.BackgroundColor3 = P.Window; Window.BackgroundTransparency = 0.5 -- Glassmorphism
+    Window.BackgroundColor3 = P.Window; Window.BackgroundTransparency = 0.45
     Window.AnchorPoint = Vector2.new(0.5, 0.5); Window.Position = UDim2.new(0.5, 0, 0.5, 0)
-    Window.Size = config.Size or UDim2.new(0, 520, 0, 380)
+    Window.Size = UDim2.new(0, 520, 0, 380)
     Window.BorderSizePixel = 0; Window.ClipsDescendants = true; Window.ZIndex = 1
-    Window.Parent = HubGui
-    mkCorner(Window, 10)
+    Window.Parent = HubGui; mkCorner(Window, 10)
 
     -- Fondo
     local BgImage = Instance.new("ImageLabel", Window)
@@ -118,7 +177,7 @@ function ZetaAPI:CreateWindow(config)
     BgOverlay.Size = UDim2.new(1, 0, 1, 0); BgOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0); BgOverlay.BackgroundTransparency = 0.45; BgOverlay.ZIndex = 2
     mkCorner(BgOverlay, 10)
 
-    -- Sidebar y Content (Muy transparentes)
+    -- Sidebar y Content
     local Sidebar = Instance.new("Frame", Window)
     Sidebar.BackgroundColor3 = P.Sidebar; Sidebar.BackgroundTransparency = 0.5
     Sidebar.Position = UDim2.new(0, 8, 0, 44); Sidebar.Size = UDim2.new(0, 140, 1, -52)
@@ -157,7 +216,6 @@ function ZetaAPI:CreateWindow(config)
     titleSub.BackgroundTransparency = 1; titleSub.Position = UDim2.new(0, 40, 0, 22); titleSub.Size = UDim2.new(0.5, 0, 0, 13)
     titleSub.Font = Enum.Font.GothamMedium; titleSub.Text = subtitle; titleSub.TextColor3 = P.TextDim; titleSub.TextSize = 10; titleSub.TextXAlignment = Enum.TextXAlignment.Left; titleSub.ZIndex = 5; titleSub.Parent = Titlebar
 
-    -- Botones
     local closeBtn = Instance.new("ImageButton", Titlebar)
     closeBtn.BackgroundTransparency = 1; closeBtn.Position = UDim2.new(1, -30, 0.5, -8); closeBtn.Size = UDim2.new(0, 16, 0, 16)
     closeBtn.Image = ASSETS.Close; closeBtn.ImageColor3 = P.TextDim; closeBtn.ZIndex = 5; closeBtn.Parent = Titlebar; applyHover(closeBtn, P.TextDim, P.Danger, true)
@@ -234,7 +292,7 @@ function ZetaAPI:CreateWindow(config)
         task.delay(duration or 3.5, function() local out = TweenService:Create(frame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = UDim2.new(1, 30, 0, 0), BackgroundTransparency = 1}); out:Play(); out.Completed:Connect(function() frame:Destroy() end) end)
     end
 
-    -- Retorno de API (WindowAPI)
+    -- API de la Ventana
     local WindowAPI = {}
     WindowAPI.__index = WindowAPI
     local tabs = {}
@@ -257,7 +315,6 @@ function ZetaAPI:CreateWindow(config)
 
         if not self.ActiveTab then self:SelectTab(name) end
 
-        -- API de Pestaña (TabAPI)
         local TabAPI = {}
         TabAPI.__index = TabAPI
 
@@ -291,7 +348,7 @@ function ZetaAPI:CreateWindow(config)
                 local btn = Instance.new("TextButton", row); btn.BackgroundColor3 = P.Content; btn.BackgroundTransparency = 0.25; btn.Position = UDim2.new(1, -100, 0.5, -11); btn.Size = UDim2.new(0, 90, 0, 22); btn.Font = Enum.Font.GothamBold; btn.Text = current; btn.TextColor3 = P.Text; btn.TextSize = 11; btn.AutoButtonColor = false; btn.ZIndex = 7; btn.Parent = row; mkCorner(btn, 5)
                 local arrow = Instance.new("ImageLabel", btn); arrow.BackgroundTransparency = 1; arrow.Image = ASSETS.Arrow; arrow.ImageColor3 = P.TextDim; arrow.Position = UDim2.new(1, -16, 0.5, -4); arrow.Size = UDim2.new(0, 9, 0, 9); arrow.Rotation = 0; arrow.ZIndex = 8; arrow.Parent = btn
 
-                local listFrame = Instance.new("ScrollingFrame", Window) -- Parented to Window to float above everything
+                local listFrame = Instance.new("ScrollingFrame", Window)
                 listFrame.BackgroundColor3 = P.Window; listFrame.BackgroundTransparency = 0.08; listFrame.BorderSizePixel = 0; listFrame.ZIndex = 50; listFrame.Visible = false
                 listFrame.ScrollBarThickness = 2; listFrame.ScrollBarImageColor3 = P.Accent; listFrame.CanvasSize = UDim2.new(0, 0, 0, 0); listFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y; listFrame.ClipsDescendants = true; listFrame.Parent = Window; mkCorner(listFrame, 5)
                 local lLay = Instance.new("UIListLayout", listFrame); lLay.SortOrder = Enum.SortOrder.LayoutOrder; lLay.Padding = UDim.new(0, 2); lLay.Parent = listFrame
@@ -330,6 +387,21 @@ function ZetaAPI:CreateWindow(config)
                 btn.MouseButton1Click:Connect(function() if opts.Callback then opts.Callback() end end)
                 return btn
             end
+
+            function SectionAPI:CreateParagraph(opts)
+                local row = Instance.new("Frame", section); row.BackgroundColor3 = P.Element; row.BackgroundTransparency = 0.45; row.Size = UDim2.new(1, 0, 0, 0); row.AutomaticSize = Enum.AutomaticSize.Y; row.LayoutOrder = #section:GetChildren(); row.ZIndex = 6; mkCorner(row, 7)
+                local pad = Instance.new("UIPadding", row); pad.PaddingTop = UDim.new(0, 10); pad.PaddingBottom = UDim.new(0, 10); pad.PaddingLeft = UDim.new(0, 12); pad.PaddingRight = UDim.new(0, 12); pad.Parent = row
+                local layout = Instance.new("UIListLayout", row); layout.Padding = UDim.new(0, 4); layout.Parent = row
+                
+                local t = Instance.new("TextLabel", row); t.BackgroundTransparency = 1; t.Size = UDim2.new(1, 0, 0, 15); t.Font = Enum.Font.GothamBold; t.Text = opts.Title or ""; t.TextColor3 = P.Text; t.TextSize = 12; t.TextXAlignment = Enum.TextXAlignment.Left; t.ZIndex = 7; t.Parent = row
+                registerTyping(t, opts.Title or "")
+                
+                local desc = opts.Content or opts.Desc or opts.Description or ""
+                if desc ~= "" then
+                    local d = Instance.new("TextLabel", row); d.BackgroundTransparency = 1; d.Size = UDim2.new(1, 0, 0, 0); d.AutomaticSize = Enum.AutomaticSize.Y; d.Font = Enum.Font.GothamMedium; d.Text = desc; d.TextColor3 = P.TextDim; d.TextSize = 11; d.TextXAlignment = Enum.TextXAlignment.Left; d.TextYAlignment = Enum.TextYAlignment.Top; d.TextWrapped = true; d.ZIndex = 7; d.Parent = row
+                end
+            end
+
             return SectionAPI
         end
         return TabAPI
@@ -361,97 +433,37 @@ function ZetaAPI:CreateWindow(config)
     end
 
     -- Automáticamente crear la pestaña de Ajustes (Config Page)
-    if config.ShowSettings ~= false then
-        local SettingsTab = WindowAPI:CreateTab("Ajustes")
-        local SecMenu = SettingsTab:CreateSection("Personalización")
+    if showSettings then
+        local SettingsTab = WindowAPI:CreateTab("Settings")
+        local SecMenu = SettingsTab:CreateSection("Menu Customization")
         
         SecMenu:CreateInput({
-            Name = "Nombre del Hub", Default = hubName,
+            Name = "Hub Name", Default = hubName,
             Callback = function(text) if text ~= "" then WindowAPI:SetName(text) end end
         })
         
         SecMenu:CreateInput({
-            Name = "ID del Icono", Default = iconId,
+            Name = "Icon ID", Default = iconId,
             Callback = function(text) WindowAPI:SetIcon(text) end
         })
 
-        local SecBg = SettingsTab:CreateSection("Fondo")
+        local SecBg = SettingsTab:CreateSection("Background")
         SecBg:CreateDropdown({
-            Name = "Fondo de Pantalla", Options = {"Ninguno", "Default"}, Default = "Ninguno",
+            Name = "Background", Options = {"None", "Default"}, Default = "None",
             Callback = function(v)
-                if v == "Ninguno" then setBackground(nil) 
+                if v == "None" then setBackground(nil) 
                 elseif v == "Default" then setBackground("113007182018933") end
             end
         })
         
         SecBg:CreateInput({
-            Name = "ID de Fondo Personalizado", Placeholder = "rbxassetid...",
+            Name = "Custom Background ID", Placeholder = "rbxassetid...",
             Callback = function(text) local id = text:gsub("%D", ""); if id ~= "" then setBackground(id) end end
         })
     end
 
-    task.defer(function() Notify("Sistema cargado correctamente.") end)
+    task.defer(function() Notify("System loaded successfully.") end)
     return setmetatable({}, WindowAPI)
 end
 
--- ============================================================
--- KEY SYSTEM
--- ============================================================
-function ZetaAPI:CreateKeySystem(config)
-    local key = config.Key or "ZETA-PRO-2026"; local url = config.URL or ""
-    local KeyGui = Instance.new("ScreenGui", CoreGui); KeyGui.Name = "ZetaKeySystem"; KeyGui.ResetOnSpawn = false; KeyGui.IgnoreGuiInset = true; KeyGui.Parent = CoreGui
-    
-    local KeyWin = Instance.new("Frame", KeyGui); KeyWin.BackgroundColor3 = P.Window; KeyWin.BackgroundTransparency = 0.1; KeyWin.AnchorPoint = Vector2.new(0.5, 0.5); KeyWin.Position = UDim2.new(0.5, 0, 0.5, 0); KeyWin.Size = UDim2.new(0, 300, 0, 200); KeyWin.BorderSizePixel = 0; KeyWin.Parent = KeyGui; mkCorner(KeyWin, 10)
-    
-    local titleLbl = Instance.new("TextLabel", KeyWin); titleLbl.BackgroundTransparency = 1; titleLbl.Position = UDim2.new(0, 18, 0, 16); titleLbl.Size = UDim2.new(1, -36, 0, 22); titleLbl.Font = Enum.Font.GothamBold; titleLbl.Text = "Autenticación Requerida"; titleLbl.TextColor3 = P.Text; titleLbl.TextSize = 15; titleLbl.TextXAlignment = Enum.TextXAlignment.Left; titleLbl.Parent = KeyWin
-    local input = Instance.new("TextBox", KeyWin); input.BackgroundColor3 = P.Element; input.BackgroundTransparency = 0.25; input.Position = UDim2.new(0, 18, 0, 55); input.Size = UDim2.new(1, -36, 0, 34); input.Font = Enum.Font.GothamMedium; input.PlaceholderText = "ZETA-PRO-..."; input.Text = ""; input.TextColor3 = P.Text; input.PlaceholderColor3 = P.TextDim; input.TextSize = 13; input.Parent = KeyWin; mkCorner(input, 6)
-    local btn = Instance.new("TextButton", KeyWin); btn.BackgroundColor3 = P.Accent; btn.Position = UDim2.new(0, 18, 0, 105); btn.Size = UDim2.new(1, -36, 0, 34); btn.Font = Enum.Font.GothamBold; btn.Text = "Verificar"; btn.TextColor3 = P.Window; btn.TextSize = 13; btn.AutoButtonColor = false; btn.Parent = KeyWin; mkCorner(btn, 6); applyHover(btn, P.Accent, Color3.fromRGB(230, 230, 230), false)
-    local getBtn = Instance.new("TextButton", KeyWin); getBtn.BackgroundColor3 = P.Element; getBtn.BackgroundTransparency = 0.3; getBtn.Position = UDim2.new(0, 18, 0, 150); getBtn.Size = UDim2.new(1, -36, 0, 26); getBtn.Font = Enum.Font.GothamMedium; getBtn.Text = "Obtener Key"; getBtn.TextColor3 = P.TextDim; getBtn.TextSize = 11; getBtn.AutoButtonColor = false; getBtn.Parent = KeyWin; mkCorner(getBtn, 6)
-    
-    local result = Instance.new("BindableEvent")
-    getBtn.MouseButton1Click:Connect(function() if url ~= "" and setclipboard then setclipboard(url); getBtn.Text = "¡Copiado!"; task.wait(1.2); getBtn.Text = "Obtener Key" end end)
-    btn.MouseButton1Click:Connect(function()
-        if input.Text == key then KeyGui:Destroy(); result:Fire(true)
-        else input.Text = ""; input.PlaceholderText = "Key incorrecta"; btn.BackgroundColor3 = P.Danger; task.wait(1); btn.BackgroundColor3 = P.Accent; input.PlaceholderText = "ZETA-PRO-..." end
-    end)
-    return result.Event
-end
-
--- ============================================================
--- EJEMPLO DE USO (TU HUB)
--- ============================================================
-
--- 1. Pide la Key
-ZetaAPI:CreateKeySystem({
-    Key = "ZETA-PRO-2026-V1.5",
-    URL = "https://link-hub.net/10082672/H7YSmQVixmzs"
-}):Wait()
-
--- 2. Crea la ventana y llama a la API
-local Window = ZetaAPI:CreateWindow({
-    Name = "ZetaEasy API",
-    Subtitle = "by @zeta hub",
-    Icon = "17451423471"
-})
-
--- 3. Crea las pestañas (Ajustes se crea sola)
-local CombatTab = Window:CreateTab("Combate")
-local VisualTab = Window:CreateTab("Visuales")
-local CreditTab = Window:CreateTab("Créditos")
-
--- 4. Añade cosas a Combate
-local AimSection = CombatTab:CreateSection("Aimbot")
-AimSection:CreateToggle({ Name = "Activar Aimbot", Description = "Apunta a NPCs y jugadores", Default = false, Callback = function(v) print("Aimbot:", v) end })
-AimSection:CreateDropdown({ Name = "Parte objetivo", Options = {"Head", "Torso", "Legs"}, Default = "Head", Callback = function(v) print("Parte:", v) end })
-
-local FovSection = CombatTab:CreateSection("Field of View")
-FovSection:CreateToggle({ Name = "Mostrar FOV", Default = false, Callback = function(v) print("FOV:", v) end })
-
--- 5. Añade cosas a Visuales
-local WhSection = VisualTab:CreateSection("Wallhack")
-WhSection:CreateToggle({ Name = "Activar Wallhack", Default = false, Callback = function(v) print("WH:", v) end })
-WhSection:CreateDropdown({ Name = "Color", Options = {"Blanco", "Rojo", "Azul"}, Default = "Blanco", Callback = function(v) print("Color:", v) end })
-
--- 6. Créditos
-local CredSec = CreditTab:CreateSection("Información")
-CredSec:CreateButton({ Name = "Copiar Discord", Callback = function() if setclipboard then setclipboard("discord.gg/..."); Window:Notify("¡Discord copiado!") end end })
+return ZetaAPI
