@@ -2,9 +2,10 @@ local ZetaAPI = {}
 ZetaAPI.__index = ZetaAPI
 ZetaAPI._lastWindow = nil
 
-local _hubName    = "ZETA HUB"
+local _hubName    = "UI template"
 local _icon       = "17451423471"
-local _background = "113007182018933"
+local _background = ""
+local DEFAULT_TRANSPARENCY = 0.45
 
 local Players          = game:GetService("Players")
 local CoreGui          = game:GetService("CoreGui")
@@ -388,7 +389,7 @@ function ZetaAPI:CreateWindow(config)
     local Window = Instance.new("Frame")
     Window.Name = "MainWindow"
     Window.BackgroundColor3 = P.Window
-    Window.BackgroundTransparency = 0.12
+    Window.BackgroundTransparency = DEFAULT_TRANSPARENCY
     Window.AnchorPoint = Vector2.new(0.5, 0.5)
     Window.Position = UDim2.new(0.5, 0, 0.5, 0)
     Window.Size = UDim2.new(0, WIN_W, 0, WIN_H)
@@ -413,18 +414,13 @@ function ZetaAPI:CreateWindow(config)
     local BgOverlay = Instance.new("Frame")
     BgOverlay.Name = "BgOverlay"
     BgOverlay.Size = UDim2.new(1, 0, 1, 0)
-    BgOverlay.BackgroundColor3 = Color3.new(0, 0, 0)
-    BgOverlay.BackgroundTransparency = 1
+    BgOverlay.BackgroundColor3 = P.Window
+    BgOverlay.BackgroundTransparency = DEFAULT_TRANSPARENCY
     BgOverlay.BorderSizePixel = 0
     BgOverlay.ZIndex = 2
+    BgOverlay.Visible = false
     BgOverlay.Parent = Window
     corner(BgOverlay, 10)
-
-    if _background and tostring(_background) ~= "" then
-        BgImage.Image = "rbxassetid://" .. tostring(_background)
-        BgImage.Visible = true
-        BgOverlay.BackgroundTransparency = 0.65
-    end
 
     local Titlebar = Instance.new("Frame")
     Titlebar.BackgroundTransparency = 1
@@ -500,7 +496,7 @@ function ZetaAPI:CreateWindow(config)
     local Sidebar = Instance.new("ScrollingFrame")
     Sidebar.Name = "Sidebar"
     Sidebar.BackgroundColor3 = P.Sidebar
-    Sidebar.BackgroundTransparency = (_background and tostring(_background) ~= "") and 0.85 or 0.25
+    Sidebar.BackgroundTransparency = DEFAULT_TRANSPARENCY
     Sidebar.BorderSizePixel = 0
     Sidebar.Position = UDim2.new(0, SIDE_PAD, 0, TITLE_H)
     Sidebar.Size = UDim2.new(0, SIDE_W, 1, -(TITLE_H + 10))
@@ -523,7 +519,7 @@ function ZetaAPI:CreateWindow(config)
     local ContentArea = Instance.new("Frame")
     ContentArea.Name = "ContentArea"
     ContentArea.BackgroundColor3 = P.Content
-    ContentArea.BackgroundTransparency = (_background and tostring(_background) ~= "") and 0.85 or 0.25
+    ContentArea.BackgroundTransparency = DEFAULT_TRANSPARENCY
     ContentArea.BorderSizePixel = 0
     ContentArea.Position = UDim2.new(0, CONTENT_X, 0, TITLE_H)
     ContentArea.Size = UDim2.new(1, -(CONTENT_X + 8), 1, -(TITLE_H + 10))
@@ -531,6 +527,30 @@ function ZetaAPI:CreateWindow(config)
     ContentArea.ZIndex = 4
     ContentArea.Parent = Window
     corner(ContentArea, 8)
+
+    local function updateVisuals()
+        Window.BackgroundColor3 = P.Window
+        Sidebar.BackgroundColor3 = P.Sidebar
+        ContentArea.BackgroundColor3 = P.Content
+        BgOverlay.BackgroundColor3 = P.Window
+
+        if _background and tostring(_background) ~= "" then
+            BgImage.Image = "rbxassetid://" .. tostring(_background)
+            BgImage.Visible = true
+            BgOverlay.Visible = true
+            BgOverlay.BackgroundTransparency = DEFAULT_TRANSPARENCY
+            Window.BackgroundTransparency = 1
+            Sidebar.BackgroundTransparency = DEFAULT_TRANSPARENCY
+            ContentArea.BackgroundTransparency = DEFAULT_TRANSPARENCY
+        else
+            BgImage.Visible = false
+            BgOverlay.Visible = false
+            Window.BackgroundTransparency = DEFAULT_TRANSPARENCY
+            Sidebar.BackgroundTransparency = DEFAULT_TRANSPARENCY
+            ContentArea.BackgroundTransparency = DEFAULT_TRANSPARENCY
+        end
+    end
+    updateVisuals()
 
     local ConfirmOverlay = Instance.new("Frame")
     ConfirmOverlay.Name = "ConfirmOverlay"
@@ -717,9 +737,7 @@ function ZetaAPI:CreateWindow(config)
     end
 
     onTheme(function()
-        Window.BackgroundColor3 = P.Window
-        Sidebar.BackgroundColor3 = P.Sidebar
-        ContentArea.BackgroundColor3 = P.Content
+        updateVisuals()
         titleText.TextColor3 = P.Text
         titleSub.TextColor3 = P.TextDim
         ModalBox.BackgroundColor3 = P.Window
@@ -979,7 +997,7 @@ function ZetaAPI:CreateWindow(config)
                 local titleLbl = Instance.new("TextLabel")
                 titleLbl.BackgroundTransparency = 1
                 titleLbl.Position = UDim2.new(0, 12, 0, hasDesc and 8 or 0)
-                titleLbl.Size = UDim2.new(0.55, 0, hasDesc and 16 or 42)
+                titleLbl.Size = UDim2.new(0.55, 0, 0, hasDesc and 16 or 42)
                 titleLbl.Font = Enum.Font.GothamBold
                 titleLbl.Text = opts.Name or "Dropdown"
                 titleLbl.TextColor3 = P.Text
@@ -1651,6 +1669,7 @@ function ZetaAPI:CreateWindow(config)
     local savedTheme = loadCfg("Theme")
     if savedTheme and THEMES[savedTheme] then
         applyPalette(savedTheme)
+        updateVisuals()
     end
 
     if showSettings then
