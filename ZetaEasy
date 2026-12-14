@@ -174,7 +174,7 @@ function ZetaAPI:CreateWindow(config)
     local Window = Instance.new("Frame")
     Window.Name = "MainWindow"
     Window.BackgroundColor3 = P.Window
-    Window.BackgroundTransparency = 0.05
+    Window.BackgroundTransparency = 0.45
     Window.AnchorPoint = Vector2.new(0.5, 0.5)
     Window.Position = UDim2.new(0.5, 0, 0.5, 0)
     Window.Size = windowSize
@@ -190,6 +190,7 @@ function ZetaAPI:CreateWindow(config)
     BgImage.Name = "Background"
     BgImage.Size = UDim2.new(1, 0, 1, 0)
     BgImage.BackgroundTransparency = 1
+    BgImage.BorderSizePixel = 0
     BgImage.ZIndex = 1
     BgImage.Visible = false
     BgImage.ScaleType = Enum.ScaleType.Crop
@@ -200,7 +201,8 @@ function ZetaAPI:CreateWindow(config)
     BgOverlay.Name = "BgOverlay"
     BgOverlay.Size = UDim2.new(1, 0, 1, 0)
     BgOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    BgOverlay.BackgroundTransparency = 0.25
+    BgOverlay.BackgroundTransparency = 0.45
+    BgOverlay.BorderSizePixel = 0
     BgOverlay.ZIndex = 2
     BgOverlay.Parent = Window
     mkCorner(BgOverlay, 10)
@@ -209,7 +211,7 @@ function ZetaAPI:CreateWindow(config)
     local Sidebar = Instance.new("Frame")
     Sidebar.Name = "Sidebar"
     Sidebar.BackgroundColor3 = P.Sidebar
-    Sidebar.BackgroundTransparency = 0.35
+    Sidebar.BackgroundTransparency = 0.45
     Sidebar.Position = UDim2.new(0, 8, 0, 48)
     Sidebar.Size = UDim2.new(0.28, 0, 1, -56)
     Sidebar.BorderSizePixel = 0
@@ -222,7 +224,7 @@ function ZetaAPI:CreateWindow(config)
     local ContentArea = Instance.new("Frame")
     ContentArea.Name = "ContentArea"
     ContentArea.BackgroundColor3 = P.Content
-    ContentArea.BackgroundTransparency = 0.35
+    ContentArea.BackgroundTransparency = 0.45
     ContentArea.Position = UDim2.new(0.30, 4, 0, 48)
     ContentArea.Size = UDim2.new(0.68, -12, 1, -56)
     ContentArea.BorderSizePixel = 0
@@ -237,14 +239,14 @@ function ZetaAPI:CreateWindow(config)
         if id and tostring(id) ~= "" and tostring(id) ~= "nil" then
             BgImage.Image = "rbxassetid://" .. tostring(id)
             BgImage.Visible = true
-            BgOverlay.BackgroundTransparency = 0.65
-            Sidebar.BackgroundTransparency = 0.8
-            ContentArea.BackgroundTransparency = 0.8
+            BgOverlay.BackgroundTransparency = 0.7
+            Sidebar.BackgroundTransparency = 0.75
+            ContentArea.BackgroundTransparency = 0.75
         else
             BgImage.Visible = false
-            BgOverlay.BackgroundTransparency = 0.25
-            Sidebar.BackgroundTransparency = 0.35
-            ContentArea.BackgroundTransparency = 0.35
+            BgOverlay.BackgroundTransparency = 0.45
+            Sidebar.BackgroundTransparency = 0.45
+            ContentArea.BackgroundTransparency = 0.45
         end
     end
 
@@ -338,7 +340,7 @@ function ZetaAPI:CreateWindow(config)
 
     local ModalBox = Instance.new("Frame")
     ModalBox.BackgroundColor3 = P.Window
-    ModalBox.BackgroundTransparency = 0.05
+    ModalBox.BackgroundTransparency = 0.25
     ModalBox.AnchorPoint = Vector2.new(0.5, 0.5)
     ModalBox.Position = UDim2.new(0.5, 0, 0.5, 0)
     ModalBox.Size = UDim2.new(0.85, 0, 0, 115)
@@ -400,6 +402,80 @@ function ZetaAPI:CreateWindow(config)
     mkCorner(CloseConfirmBtn, 6)
     applyHover(CloseConfirmBtn, P.Element, P.CardHover, false)
 
+    -- Floating toggle button (Foxname / Pulse style)
+    local ToggleGui = Instance.new("ScreenGui")
+    ToggleGui.Name = "ZetaToggle"
+    ToggleGui.ResetOnSpawn = false
+    ToggleGui.DisplayOrder = 101
+    ToggleGui.IgnoreGuiInset = true
+    ToggleGui.Parent = CoreGui
+
+    local ToggleBtn = Instance.new("ImageButton")
+    ToggleBtn.Name = "ToggleButton"
+    ToggleBtn.BackgroundColor3 = P.Window
+    ToggleBtn.BackgroundTransparency = 0.25
+    ToggleBtn.Size = UDim2.new(0, 42, 0, 42)
+    ToggleBtn.Position = UDim2.new(0, 14, 0.5, -21)
+    ToggleBtn.AnchorPoint = Vector2.new(0, 0.5)
+    ToggleBtn.Image = "rbxassetid://" .. iconId
+    ToggleBtn.ImageColor3 = P.Text
+    ToggleBtn.ScaleType = Enum.ScaleType.Fit
+    ToggleBtn.ZIndex = 10
+    ToggleBtn.Visible = false
+    ToggleBtn.Parent = ToggleGui
+    mkCorner(ToggleBtn, 10)
+    mkStroke(ToggleBtn, P.Border, 0.4, 1)
+
+    local toggleScale = Instance.new("UIScale")
+    toggleScale.Scale = 1
+    toggleScale.Parent = ToggleBtn
+
+    ToggleBtn.MouseEnter:Connect(function()
+        pcall(function() hoverSound:Play() end)
+        TweenService:Create(toggleScale, TweenInfo.new(0.12), {Scale = 1.08}):Play()
+    end)
+    ToggleBtn.MouseLeave:Connect(function()
+        TweenService:Create(toggleScale, TweenInfo.new(0.12), {Scale = 1}):Play()
+    end)
+
+    -- Drag del botón flotante
+    local tDragging, tDragStart, tStartPos
+    ToggleBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            tDragging = true
+            tDragStart = input.Position
+            tStartPos = ToggleBtn.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if tDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - tDragStart
+            ToggleBtn.Position = UDim2.new(
+                tStartPos.X.Scale, tStartPos.X.Offset + delta.X,
+                tStartPos.Y.Scale, tStartPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            tDragging = false
+        end
+    end)
+
+    local function hideUI()
+        Window.Visible = false
+        ToggleBtn.Visible = true
+    end
+
+    local function showUI()
+        Window.Visible = true
+        ToggleBtn.Visible = false
+    end
+
+    ToggleBtn.MouseButton1Click:Connect(function()
+        showUI()
+    end)
+
     closeBtn.MouseButton1Click:Connect(function()
         ConfirmOverlay.Visible = true
     end)
@@ -407,7 +483,8 @@ function ZetaAPI:CreateWindow(config)
         ConfirmOverlay.Visible = false
     end)
     CloseConfirmBtn.MouseButton1Click:Connect(function()
-        HubGui:Destroy()
+        ConfirmOverlay.Visible = false
+        hideUI()
     end)
 
     -- Drag
@@ -674,7 +751,8 @@ function ZetaAPI:CreateWindow(config)
 
                 local row = Instance.new("Frame")
                 row.BackgroundColor3 = P.Element
-                row.BackgroundTransparency = 0.35
+                row.BackgroundTransparency = 0.45
+                row.BorderSizePixel = 0
                 row.Size = UDim2.new(1, 0, 0, 46)
                 row.LayoutOrder = #section:GetChildren()
                 row.ZIndex = 6
@@ -760,7 +838,8 @@ function ZetaAPI:CreateWindow(config)
 
                 local row = Instance.new("Frame")
                 row.BackgroundColor3 = P.Element
-                row.BackgroundTransparency = 0.35
+                row.BackgroundTransparency = 0.45
+                row.BorderSizePixel = 0
                 row.Size = UDim2.new(1, 0, 0, 46)
                 row.LayoutOrder = #section:GetChildren()
                 row.ZIndex = 6
@@ -914,7 +993,8 @@ function ZetaAPI:CreateWindow(config)
 
                 local btn = Instance.new("TextButton")
                 btn.BackgroundColor3 = P.Element
-                btn.BackgroundTransparency = 0.35
+                btn.BackgroundTransparency = 0.45
+                btn.BorderSizePixel = 0
                 btn.Size = UDim2.new(1, 0, 0, 36)
                 btn.LayoutOrder = #section:GetChildren()
                 btn.Font = Enum.Font.GothamBold
@@ -942,7 +1022,8 @@ function ZetaAPI:CreateWindow(config)
 
                 local row = Instance.new("Frame")
                 row.BackgroundColor3 = P.Element
-                row.BackgroundTransparency = 0.35
+                row.BackgroundTransparency = 0.45
+                row.BorderSizePixel = 0
                 row.Size = UDim2.new(1, 0, 0, 0)
                 row.AutomaticSize = Enum.AutomaticSize.Y
                 row.LayoutOrder = #section:GetChildren()
@@ -996,7 +1077,8 @@ function ZetaAPI:CreateWindow(config)
 
                 local row = Instance.new("Frame")
                 row.BackgroundColor3 = P.Element
-                row.BackgroundTransparency = 0.35
+                row.BackgroundTransparency = 0.45
+                row.BorderSizePixel = 0
                 row.Size = UDim2.new(1, 0, 0, 68)
                 row.LayoutOrder = #section:GetChildren()
                 row.ZIndex = 6
@@ -1095,6 +1177,7 @@ function ZetaAPI:CreateWindow(config)
         if id ~= "" then
             iconId = id
             titleIcon.Image = "rbxassetid://" .. id
+            ToggleBtn.Image = "rbxassetid://" .. id
             for _, btn in pairs(navButtons) do
                 local ic = btn:FindFirstChild("Icon")
                 if ic then
@@ -1111,6 +1194,15 @@ function ZetaAPI:CreateWindow(config)
     function WindowAPI:Destroy()
         HubGui:Destroy()
         NotifyGui:Destroy()
+        if ToggleGui then ToggleGui:Destroy() end
+    end
+
+    function WindowAPI:Hide()
+        hideUI()
+    end
+
+    function WindowAPI:Show()
+        showUI()
     end
 
     -- ============================================================
