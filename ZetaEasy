@@ -2,9 +2,9 @@ local ZetaAPI = {}
 ZetaAPI.__index = ZetaAPI
 ZetaAPI._lastWindow = nil
 
-local _hubName      = "UI template free"
+local _hubName      = "X HUB"
 local _icon         = "17451423471"
-local _background   = ""
+local _background   = "0"
 local _transparency = 0.45
 
 local Players          = game:GetService("Players")
@@ -497,6 +497,26 @@ function ZetaAPI:CreateWindow(config)
     closeBtn.Parent = Titlebar
     hover(closeBtn, P.TextDim, P.Danger, true)
 
+    local DragBar = Instance.new("Frame")
+    DragBar.Name = "DragBar"
+    DragBar.BackgroundColor3 = P.TextMute
+    DragBar.BackgroundTransparency = 0.6
+    DragBar.BorderSizePixel = 0
+    DragBar.AnchorPoint = Vector2.new(0.5, 0)
+    DragBar.Position = UDim2.new(0.5, 0, 0, 3)
+    DragBar.Size = UDim2.new(0, 36, 0, 3)
+    DragBar.ZIndex = 6
+    DragBar.Active = false
+    DragBar.Parent = Titlebar
+    corner(DragBar, 2)
+
+    Titlebar.MouseEnter:Connect(function()
+        tween(DragBar, {BackgroundTransparency = 0.3}, 0.12)
+    end)
+    Titlebar.MouseLeave:Connect(function()
+        tween(DragBar, {BackgroundTransparency = 0.6}, 0.12)
+    end)
+
     local Sidebar = Instance.new("ScrollingFrame")
     Sidebar.Name = "Sidebar"
     Sidebar.BackgroundColor3 = P.Sidebar
@@ -748,6 +768,7 @@ function ZetaAPI:CreateWindow(config)
         ModalDesc.TextColor3 = P.TextDim
         CancelBtn.BackgroundColor3 = P.Card
         ConfirmBtn.BackgroundColor3 = P.CardHi
+        DragBar.BackgroundColor3 = P.TextMute
     end)
 
     local tabs, navButtons, currentTab = {}, {}, nil
@@ -788,6 +809,101 @@ function ZetaAPI:CreateWindow(config)
 
     local ToggleGui, ToggleBtn, ToggleIcon
     local isTouch = UserInputService.TouchEnabled
+
+    function WindowAPI:CreatePlayerCard(opts)
+        opts = opts or {}
+        if self._playerCard then return self._playerCard end
+
+        local CARD_H = 66
+        local CARD_PAD = 4
+
+        local card = Instance.new("Frame")
+        card.Name = "PlayerCard"
+        card.BackgroundColor3 = P.Card
+        card.BackgroundTransparency = 0.1
+        card.BorderSizePixel = 0
+        card.Position = UDim2.new(0, SIDE_PAD, 0, TITLE_H + CARD_PAD)
+        card.Size = UDim2.new(0, SIDE_W, 0, CARD_H)
+        card.ZIndex = 4
+        card.Parent = Window
+        corner(card, 8)
+
+        local avatar = Instance.new("ImageLabel")
+        avatar.BackgroundColor3 = P.Sidebar
+        avatar.BorderSizePixel = 0
+        avatar.Position = UDim2.new(0, 6, 0.5, -23)
+        avatar.Size = UDim2.new(0, 46, 0, 46)
+        avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150"
+        avatar.ZIndex = 5
+        avatar.Parent = card
+        corner(avatar, 23)
+
+        local nameLbl = Instance.new("TextLabel")
+        nameLbl.BackgroundTransparency = 1
+        nameLbl.Position = UDim2.new(0, 58, 0, 10)
+        nameLbl.Size = UDim2.new(1, -64, 0, 16)
+        nameLbl.Font = Enum.Font.GothamBold
+        nameLbl.Text = LocalPlayer.DisplayName
+        nameLbl.TextColor3 = P.Text
+        nameLbl.TextSize = 12
+        nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+        nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        nameLbl.ZIndex = 5
+        nameLbl.Parent = card
+
+        local userLbl = Instance.new("TextLabel")
+        userLbl.BackgroundTransparency = 1
+        userLbl.Position = UDim2.new(0, 58, 0, 27)
+        userLbl.Size = UDim2.new(1, -64, 0, 14)
+        userLbl.Font = Enum.Font.GothamMedium
+        userLbl.Text = "@" .. LocalPlayer.Name
+        userLbl.TextColor3 = P.TextDim
+        userLbl.TextSize = 10
+        userLbl.TextXAlignment = Enum.TextXAlignment.Left
+        userLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        userLbl.ZIndex = 5
+        userLbl.Parent = card
+
+        local infoLbl = Instance.new("TextLabel")
+        infoLbl.BackgroundTransparency = 1
+        infoLbl.Position = UDim2.new(0, 58, 0, 42)
+        infoLbl.Size = UDim2.new(1, -64, 0, 14)
+        infoLbl.Font = Enum.Font.Code
+        infoLbl.Text = "ID: " .. LocalPlayer.UserId
+        infoLbl.TextColor3 = P.TextMute
+        infoLbl.TextSize = 9
+        infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+        infoLbl.ZIndex = 5
+        infoLbl.Parent = card
+
+        if LocalPlayer.MembershipType == Enum.MembershipType.Premium then
+            local badge = Instance.new("TextLabel")
+            badge.BackgroundTransparency = 1
+            badge.Position = UDim2.new(1, -18, 0, 8)
+            badge.Size = UDim2.new(0, 12, 0, 12)
+            badge.Font = Enum.Font.GothamBold
+            badge.Text = "★"
+            badge.TextColor3 = P.Accent
+            badge.TextSize = 12
+            badge.ZIndex = 5
+            badge.Parent = card
+        end
+
+        local sidebarY = TITLE_H + CARD_H + CARD_PAD + 4
+        Sidebar.Position = UDim2.new(0, SIDE_PAD, 0, sidebarY)
+        Sidebar.Size = UDim2.new(0, SIDE_W, 1, -(sidebarY + 10))
+
+        onTheme(function()
+            card.BackgroundColor3 = P.Card
+            avatar.BackgroundColor3 = P.Sidebar
+            nameLbl.TextColor3 = P.Text
+            userLbl.TextColor3 = P.TextDim
+            infoLbl.TextColor3 = P.TextMute
+        end)
+
+        self._playerCard = card
+        return card
+    end
 
     local function _createTabInternal(name, tabIconId, layoutOrder)
         local Container = Instance.new("ScrollingFrame")
@@ -1443,37 +1559,6 @@ function ZetaAPI:CreateWindow(config)
     end
 
     function WindowAPI:Notify(text, dur) Notify(text, dur) end
-
-    function WindowAPI:SetName(newName)
-        hubName = newName
-        titleText.Text = newName
-    end
-
-    function WindowAPI:SetIcon(newId)
-        local id = tostring(newId):gsub("%D", "")
-        if id ~= "" then
-            iconId = id
-            titleIcon.Image = "rbxassetid://" .. id
-            for _, info in pairs(navButtons) do
-                if info.icon then
-                    info.icon.Image = "rbxassetid://" .. id
-                end
-            end
-            if ToggleIcon then
-                ToggleIcon.Image = "rbxassetid://" .. id
-            end
-        end
-    end
-
-    function WindowAPI:SetBackground(id)
-        backgroundId = id
-        updateVisuals()
-    end
-
-    function WindowAPI:SetTransparency(v)
-        transparency = tonumber(v) or 0.45
-        updateVisuals()
-    end
 
     function WindowAPI:GetControl(name)
         return controlRegistry[name]
