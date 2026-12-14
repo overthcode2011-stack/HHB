@@ -1,7 +1,6 @@
 -- ========================================================
---  ZETAEASY V11 · WindUI-inspired design
---  Structure: themes · configs · tabs · sections
---  Look: mac traffic lights · icon badges · soft cards
+--  ZETAEASY V12 · WindUI-inspired · Professional Edition
+--  Fixed: Backgrounds · Icons · Modal · Sounds · Typing · SetIcon
 -- ========================================================
 
 local ZetaAPI = {}
@@ -12,13 +11,42 @@ local CoreGui          = game:GetService("CoreGui")
 local TweenService     = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local HttpService      = game:GetService("HttpService")
+local SoundService     = game:GetService("SoundService")
 local LocalPlayer      = Players.LocalPlayer
 
 local function hex(h)
-    h = h:gsub("#", "")
-    return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16))
+    h = h:gsub("#","")
+    return Color3.fromRGB(tonumber(h:sub(1,2),16),tonumber(h:sub(3,4),16),tonumber(h:sub(5,6),16))
 end
 
+-- ============================================================
+-- ASSETS (iconos)
+-- ============================================================
+local ASSETS = {
+    Arrow  = "rbxassetid://80813996117360",  -- dropdown arrow
+    Search = "rbxassetid://10723407391",     -- magnifier
+    Gear   = "rbxassetid://9405931578",      -- settings
+    Notify = "rbxassetid://99625725727957",  -- bell
+    Star   = "rbxassetid://10723414010",     -- generic
+}
+
+-- ============================================================
+-- SONIDOS (con guard seguro)
+-- ============================================================
+local function safeSound(id, vol)
+    if type(id) ~= "string" or id == "" then return nil end
+    local s = Instance.new("Sound")
+    s.SoundId = id; s.Volume = vol or 0.35; s.Parent = SoundService
+    return s
+end
+local sTyping = safeSound("rbxassetid://140036379967302", 0.35)
+local sHover  = safeSound("rbxassetid://107511012621133", 0.30)
+local sToggle = safeSound("rbxassetid://138744734909383", 0.35)
+local function playSnd(s) if s then pcall(function() s:Play() end) end end
+
+-- ============================================================
+-- TEMAS
+-- ============================================================
 local THEMES = {
     Dark = {
         Window=hex("0F1116"), Sidebar=hex("12151C"), Content=hex("0F1116"),
@@ -26,6 +54,13 @@ local THEMES = {
         Accent=hex("4F8CFF"), Text=hex("F0F2F8"), TextDim=hex("8B93A7"),
         TextMute=hex("5C6478"), Danger=hex("FF5F57"), Warn=hex("FEBC2E"),
         Success=hex("28C840"), Search=hex("1A1E28"), Thumb=hex("FFFFFF"),
+    },
+    Blue = {
+        Window=hex("0C1018"), Sidebar=hex("10151E"), Content=hex("0C1018"),
+        Card=hex("182030"), CardHi=hex("222C40"), Border=hex("2C3A50"),
+        Accent=hex("4F8CFF"), Text=hex("EEF2FA"), TextDim=hex("8A9BB8"),
+        TextMute=hex("5A6A88"), Danger=hex("FF5F57"), Warn=hex("FEBC2E"),
+        Success=hex("28C840"), Search=hex("141A26"), Thumb=hex("FFFFFF"),
     },
     Green = {
         Window=hex("0E1210"), Sidebar=hex("111712"), Content=hex("0E1210"),
@@ -41,43 +76,20 @@ local THEMES = {
         TextMute=hex("6A5C80"), Danger=hex("FF5F57"), Warn=hex("FEBC2E"),
         Success=hex("28C840"), Search=hex("1A1622"), Thumb=hex("FFFFFF"),
     },
-    Blue = {
-        Window=hex("0C1018"), Sidebar=hex("10151E"), Content=hex("0C1018"),
-        Card=hex("182030"), CardHi=hex("222C40"), Border=hex("2C3A50"),
-        Accent=hex("4F8CFF"), Text=hex("EEF2FA"), TextDim=hex("8A9BB8"),
-        TextMute=hex("5A6A88"), Danger=hex("FF5F57"), Warn=hex("FEBC2E"),
-        Success=hex("28C840"), Search=hex("141A26"), Thumb=hex("FFFFFF"),
-    },
-    Red = {
-        Window=hex("140E0E"), Sidebar=hex("1A1212"), Content=hex("140E0E"),
-        Card=hex("261A1A"), CardHi=hex("322222"), Border=hex("3E2A2A"),
-        Accent=hex("FF6B6B"), Text=hex("FAEEEE"), TextDim=hex("B09090"),
-        TextMute=hex("785A5A"), Danger=hex("FF5F57"), Warn=hex("FEBC2E"),
-        Success=hex("28C840"), Search=hex("1E1616"), Thumb=hex("FFFFFF"),
-    },
-    Cyan = {
-        Window=hex("0C1214"), Sidebar=hex("10181A"), Content=hex("0C1214"),
-        Card=hex("182428"), CardHi=hex("223034"), Border=hex("2C3E44"),
-        Accent=hex("2DD4BF"), Text=hex("EEF8F8"), TextDim=hex("88A8A8"),
-        TextMute=hex("5A7070"), Danger=hex("FF5F57"), Warn=hex("FEBC2E"),
-        Success=hex("28C840"), Search=hex("141C1E"), Thumb=hex("FFFFFF"),
-    },
 }
-local THEME_ORDER = { "Dark", "Blue", "Green", "Purple", "Cyan", "Red" }
+local THEME_ORDER = { "Dark", "Blue", "Green", "Purple" }
 local currentThemeName = "Dark"
 local P = {}
 local function applyPalette(name)
     local src = THEMES[name] or THEMES.Dark
     currentThemeName = THEMES[name] and name or "Dark"
-    for k, v in pairs(src) do P[k] = v end
+    for k,v in pairs(src) do P[k]=v end
 end
 applyPalette("Dark")
 
-local BADGE_COLORS = {
-    hex("6B7280"), hex("22C55E"), hex("3B82F6"), hex("A78BFA"),
-    hex("F59E0B"), hex("EF4444"), hex("06B6D4"), hex("EC4899"),
-}
-
+-- ============================================================
+-- CONFIG STORAGE
+-- ============================================================
 local HAS_FS = type(writefile)=="function" and type(readfile)=="function" and type(isfile)=="function"
 local CFG_FILE, THEME_FILE, CONFIGS_FOLDER = "ZetaEasy_config.json", "ZetaEasy_theme.ode", "ZetaEasy_Configs"
 
@@ -86,23 +98,21 @@ local function ensureFolder()
         pcall(makefolder, CONFIGS_FOLDER)
     end
 end
-local function saveJson(path, data)
+local function saveJson(path,data)
     if not HAS_FS then return false end
     return pcall(function() writefile(path, HttpService:JSONEncode(data)) end)
 end
 local function loadJson(path)
     if not HAS_FS or not isfile(path) then return nil end
-    local ok, d = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+    local ok,d = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
     return (ok and type(d)=="table") and d or nil
 end
-local function saveCfg(k, v)
+local function saveCfg(k,v)
     local data = loadJson(CFG_FILE) or {}
-    data[k] = v
-    saveJson(CFG_FILE, data)
+    data[k]=v; saveJson(CFG_FILE, data)
 end
 local function loadCfg(k)
-    local data = loadJson(CFG_FILE)
-    return data and data[k]
+    local d = loadJson(CFG_FILE); return d and d[k]
 end
 local function saveThemeName(name)
     if HAS_FS then pcall(function() writefile(THEME_FILE, name) end) end
@@ -110,7 +120,7 @@ local function saveThemeName(name)
 end
 local function loadThemeName()
     if HAS_FS and isfile(THEME_FILE) then
-        local ok, t = pcall(function() return readfile(THEME_FILE) end)
+        local ok,t = pcall(function() return readfile(THEME_FILE) end)
         if ok and type(t)=="string" and THEMES[t] then return t end
     end
     local c = loadCfg("Theme")
@@ -118,37 +128,76 @@ local function loadThemeName()
     return "Dark"
 end
 
-local function corner(inst, r)
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r or 10); c.Parent = inst; return c
+-- ============================================================
+-- HELPERS
+-- ============================================================
+local function corner(inst,r)
+    local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r or 10); c.Parent=inst; return c
 end
-local function stroke(inst, color, trans, thick)
-    local s = Instance.new("UIStroke"); s.Color = color or P.Border; s.Transparency = trans or 0.5
-    s.Thickness = thick or 1; s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = inst; return s
+local function stroke(inst,color,trans,thick)
+    local s=Instance.new("UIStroke"); s.Color=color or P.Border; s.Transparency=trans or 0.5
+    s.Thickness=thick or 1; s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border; s.Parent=inst; return s
 end
-local function pad(inst, t, b, l, r)
-    local p = Instance.new("UIPadding")
-    p.PaddingTop=UDim.new(0,t or 0); p.PaddingBottom=UDim.new(0,b or 0)
+local function pad(inst,t,b,l,r)
+    local p=Instance.new("UIPadding"); p.PaddingTop=UDim.new(0,t or 0); p.PaddingBottom=UDim.new(0,b or 0)
     p.PaddingLeft=UDim.new(0,l or 0); p.PaddingRight=UDim.new(0,r or 0); p.Parent=inst; return p
 end
-local function list(inst, spacing)
-    local l = Instance.new("UIListLayout"); l.Padding=UDim.new(0,spacing or 6); l.SortOrder=Enum.SortOrder.LayoutOrder; l.Parent=inst; return l
+local function list(inst,spacing)
+    local l=Instance.new("UIListLayout"); l.Padding=UDim.new(0,spacing or 6)
+    l.SortOrder=Enum.SortOrder.LayoutOrder; l.Parent=inst; return l
 end
-local function tween(obj, props, t)
-    local tw = TweenService:Create(obj, TweenInfo.new(t or 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+local function tween(obj,props,t)
+    local tw=TweenService:Create(obj, TweenInfo.new(t or 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
     tw:Play(); return tw
 end
 
+-- ============================================================
+-- TYPING SYSTEM
+-- ============================================================
+local typingTokens = {}
+local function regTyping(lbl, text)
+    table.insert(typingTokens, { Label=lbl, FullText=text, Token={} })
+end
+local function playTyping(container)
+    playSnd(sTyping)
+    for _, e in ipairs(typingTokens) do
+        local lbl = e.Label
+        if lbl and lbl.Parent and lbl:IsDescendantOf(container) then
+            local tok = {}; e.Token = tok
+            local full = e.FullText
+            lbl.Text = ""
+            task.spawn(function()
+                for i=1,#full do
+                    if e.Token ~= tok or not lbl or not lbl.Parent then return end
+                    lbl.Text = string.sub(full, 1, i)
+                    task.wait(0.012)
+                end
+                if e.Token == tok and lbl and lbl.Parent then lbl.Text = full end
+            end)
+        end
+    end
+end
+local function stopTyping()
+    for _, e in ipairs(typingTokens) do e.Token = {} end
+end
+
+-- ============================================================
+-- THEME CALLBACKS
+-- ============================================================
 ZetaAPI._themeRefreshers = {}
 function ZetaAPI:GetThemes() return table.clone(THEME_ORDER) end
 function ZetaAPI:GetTheme() return currentThemeName end
 function ZetaAPI:SetTheme(name)
     if not THEMES[name] then return false end
     applyPalette(name); saveThemeName(name)
-    for _, fn in ipairs(self._themeRefreshers) do pcall(fn) end
+    for _,fn in ipairs(self._themeRefreshers) do pcall(fn) end
     return true
 end
 local function onTheme(fn) table.insert(ZetaAPI._themeRefreshers, fn) end
 
+-- ============================================================
+-- KEY SYSTEM
+-- ============================================================
 function ZetaAPI:CreateKeySystem(config)
     config = config or {}
     local key = config.Key or "ZETA-PRO-2026"
@@ -159,22 +208,24 @@ function ZetaAPI:CreateKeySystem(config)
     gui.Name="ZetaKey"; gui.ResetOnSpawn=false; gui.IgnoreGuiInset=true; gui.DisplayOrder=50; gui.Parent=CoreGui
 
     local dim = Instance.new("Frame")
-    dim.Size=UDim2.new(1,0,1,0); dim.BackgroundColor3=Color3.new(0,0,0); dim.BackgroundTransparency=0.45; dim.BorderSizePixel=0; dim.Parent=gui
+    dim.Size=UDim2.new(1,0,1,0); dim.BackgroundColor3=Color3.new(0,0,0)
+    dim.BackgroundTransparency=0.45; dim.BorderSizePixel=0; dim.Parent=gui
 
     local win = Instance.new("Frame")
-    win.BackgroundColor3=P.Window; win.AnchorPoint=Vector2.new(0.5,0.5); win.Position=UDim2.new(0.5,0,0.5,0)
-    win.Size=UDim2.new(0,360,0,220); win.BorderSizePixel=0; win.Parent=gui
+    win.BackgroundColor3=P.Window; win.AnchorPoint=Vector2.new(0.5,0.5)
+    win.Position=UDim2.new(0.5,0,0.5,0); win.Size=UDim2.new(0,360,0,220); win.BorderSizePixel=0; win.Parent=gui
     corner(win,16); stroke(win,P.Border,0.4,1)
 
-    local function dot(x, col)
-        local d=Instance.new("Frame"); d.BackgroundColor3=col; d.Size=UDim2.new(0,10,0,10); d.Position=UDim2.new(0,x,0,14)
-        d.BorderSizePixel=0; d.Parent=win; corner(d,5)
+    local function dot(x,col)
+        local d=Instance.new("Frame"); d.BackgroundColor3=col; d.Size=UDim2.new(0,10,0,10)
+        d.Position=UDim2.new(0,x,0,14); d.BorderSizePixel=0; d.Parent=win; corner(d,5)
     end
     dot(14,P.Danger); dot(30,P.Warn); dot(46,P.Success)
 
     local t = Instance.new("TextLabel")
     t.BackgroundTransparency=1; t.Position=UDim2.new(0,18,0,36); t.Size=UDim2.new(1,-36,0,22)
-    t.Font=Enum.Font.GothamBold; t.Text=title; t.TextColor3=P.Text; t.TextSize=16; t.TextXAlignment=Enum.TextXAlignment.Left; t.Parent=win
+    t.Font=Enum.Font.GothamBold; t.Text=title; t.TextColor3=P.Text; t.TextSize=16
+    t.TextXAlignment=Enum.TextXAlignment.Left; t.Parent=win
 
     local box = Instance.new("TextBox")
     box.BackgroundColor3=P.Card; box.Position=UDim2.new(0,18,0,72); box.Size=UDim2.new(1,-36,0,36)
@@ -184,31 +235,37 @@ function ZetaAPI:CreateKeySystem(config)
 
     local verify = Instance.new("TextButton")
     verify.BackgroundColor3=P.Accent; verify.Position=UDim2.new(0,18,0,122); verify.Size=UDim2.new(1,-36,0,36)
-    verify.Font=Enum.Font.GothamBold; verify.Text="Verify"; verify.TextColor3=Color3.new(1,1,1); verify.TextSize=13
-    verify.AutoButtonColor=false; verify.Parent=win; corner(verify,10)
+    verify.Font=Enum.Font.GothamBold; verify.Text="Verify"; verify.TextColor3=Color3.new(1,1,1)
+    verify.TextSize=13; verify.AutoButtonColor=false; verify.Parent=win; corner(verify,10)
 
     local getKey = Instance.new("TextButton")
     getKey.BackgroundTransparency=1; getKey.Position=UDim2.new(0,18,0,168); getKey.Size=UDim2.new(1,-36,0,28)
-    getKey.Font=Enum.Font.GothamMedium; getKey.Text="Get Key"; getKey.TextColor3=P.TextDim; getKey.TextSize=12
-    getKey.AutoButtonColor=false; getKey.Parent=win
+    getKey.Font=Enum.Font.GothamMedium; getKey.Text="Get Key"; getKey.TextColor3=P.TextDim
+    getKey.TextSize=12; getKey.AutoButtonColor=false; getKey.Parent=win
 
     local result = Instance.new("BindableEvent")
     getKey.MouseButton1Click:Connect(function()
-        if url~="" and setclipboard then setclipboard(url); getKey.Text="Copied!"; task.wait(1.2); getKey.Text="Get Key" end
+        if url~="" and setclipboard then setclipboard(url); getKey.Text="Copied!"
+            task.wait(1.2); getKey.Text="Get Key" end
     end)
     verify.MouseButton1Click:Connect(function()
         if box.Text==key then gui:Destroy(); result:Fire(true)
-        else box.Text=""; box.PlaceholderText="Invalid key"; task.wait(1); box.PlaceholderText="Enter key..." end
+        else box.Text=""; box.PlaceholderText="Invalid key"
+            task.wait(1); box.PlaceholderText="Enter key..." end
     end)
     return result
 end
 
+-- ============================================================
+-- CREATE WINDOW
+-- ============================================================
 function ZetaAPI:CreateWindow(config)
     config = config or {}
     local hubName = config.Name or config.Title or "ZetaEasy"
     local subtitle = config.Subtitle or config.Author or ""
+    local iconId = tostring(config.Icon or "17451423471")
     local showSettings = config.ShowSettings ~= false
-    local versionTag = config.Version or "v11"
+    local versionTag = config.Version or "v12"
     applyPalette(loadThemeName())
 
     local WIN_W, WIN_H, TITLE_H, SIDE_W = 600, 440, 42, 180
@@ -218,141 +275,292 @@ function ZetaAPI:CreateWindow(config)
     gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.IgnoreGuiInset=true; gui.Parent=CoreGui
 
     local shadow = Instance.new("ImageLabel")
-    shadow.BackgroundTransparency=1; shadow.Image="rbxassetid://6014261993"; shadow.ImageColor3=Color3.new(0,0,0)
-    shadow.ImageTransparency=0.45; shadow.ScaleType=Enum.ScaleType.Slice; shadow.SliceCenter=Rect.new(49,49,450,450)
+    shadow.BackgroundTransparency=1; shadow.Image="rbxassetid://6014261993"
+    shadow.ImageColor3=Color3.new(0,0,0); shadow.ImageTransparency=0.45
+    shadow.ScaleType=Enum.ScaleType.Slice; shadow.SliceCenter=Rect.new(49,49,450,450)
     shadow.AnchorPoint=Vector2.new(0.5,0.5); shadow.Position=UDim2.new(0.5,0,0.5,6)
     shadow.Size=UDim2.new(0,WIN_W+48,0,WIN_H+48); shadow.ZIndex=0; shadow.Parent=gui
 
     local window = Instance.new("Frame")
-    window.Name="Main"; window.BackgroundColor3=P.Window; window.AnchorPoint=Vector2.new(0.5,0.5)
-    window.Position=UDim2.new(0.5,0,0.5,0); window.Size=UDim2.new(0,WIN_W,0,WIN_H)
-    window.BorderSizePixel=0; window.ClipsDescendants=true; window.ZIndex=1; window.Parent=gui
+    window.Name="Main"; window.BackgroundColor3=P.Window
+    window.AnchorPoint=Vector2.new(0.5,0.5); window.Position=UDim2.new(0.5,0,0.5,0)
+    window.Size=UDim2.new(0,WIN_W,0,WIN_H); window.BorderSizePixel=0
+    window.ClipsDescendants=true; window.ZIndex=1; window.Parent=gui
     corner(window,16); local winStroke=stroke(window,P.Border,0.55,1)
 
+    -- ==========================================
+    -- BACKGROUND IMAGE LAYER (FIX #1 & #2)
+    -- ==========================================
+    local BgImage = Instance.new("ImageLabel")
+    BgImage.Name="BgImage"; BgImage.Size=UDim2.new(1,0,1,0)
+    BgImage.BackgroundTransparency=1; BgImage.BorderSizePixel=0
+    BgImage.ScaleType=Enum.ScaleType.Crop; BgImage.ZIndex=1
+    BgImage.Visible=false; BgImage.Parent=window
+    corner(BgImage,16)
+
+    local BgOverlay = Instance.new("Frame")
+    BgOverlay.Name="BgOverlay"; BgOverlay.Size=UDim2.new(1,0,1,0)
+    BgOverlay.BackgroundColor3=Color3.new(0,0,0); BgOverlay.BackgroundTransparency=1
+    BgOverlay.BorderSizePixel=0; BgOverlay.ZIndex=2; BgOverlay.Parent=window
+    corner(BgOverlay,16)
+
+    -- ==========================================
+    -- TITLEBAR
+    -- ==========================================
     local titlebar = Instance.new("Frame")
-    titlebar.BackgroundTransparency=1; titlebar.Size=UDim2.new(1,0,0,TITLE_H); titlebar.ZIndex=10; titlebar.Active=true; titlebar.Parent=window
+    titlebar.BackgroundTransparency=1; titlebar.Size=UDim2.new(1,0,0,TITLE_H)
+    titlebar.ZIndex=10; titlebar.Active=true; titlebar.Parent=window
 
     local isMin, normalSize = false, window.Size
-    local sidebar, content -- forward decl for min/max
+    local sidebar, content, notifGui
 
-    local function traffic(x, col, onClick)
-        local d=Instance.new("TextButton"); d.BackgroundColor3=col; d.Size=UDim2.new(0,12,0,12)
-        d.Position=UDim2.new(0,x,0.5,-6); d.Text=""; d.AutoButtonColor=false; d.BorderSizePixel=0; d.ZIndex=11; d.Parent=titlebar
-        corner(d,6); if onClick then d.MouseButton1Click:Connect(onClick) end; return d
+    -- Confirmation modal (FIX #5) - forward declare
+    local closeModal, cancelModalBtn, confirmModalBtn
+
+    local function traffic(x,col,onClick)
+        local d=Instance.new("TextButton"); d.BackgroundColor3=col
+        d.Size=UDim2.new(0,12,0,12); d.Position=UDim2.new(0,x,0.5,-6)
+        d.Text=""; d.AutoButtonColor=false; d.BorderSizePixel=0
+        d.ZIndex=11; d.Parent=titlebar; corner(d,6)
+        if onClick then d.MouseButton1Click:Connect(onClick) end
+        return d
     end
 
+    -- Close dot opens modal instead of destroying immediately
     local closeDot = traffic(14, P.Danger, function()
-        gui:Destroy()
-        if notifGui then notifGui:Destroy() end
+        closeModal.Visible = true
     end)
     local minDot, maxDot
 
     local titleLbl = Instance.new("TextLabel")
-    titleLbl.BackgroundTransparency=1; titleLbl.Position=UDim2.new(0,72,0,0); titleLbl.Size=UDim2.new(0.55,0,1,0)
-    titleLbl.Font=Enum.Font.GothamMedium
+    titleLbl.BackgroundTransparency=1; titleLbl.Position=UDim2.new(0,72,0,0)
+    titleLbl.Size=UDim2.new(0.55,0,1,0); titleLbl.Font=Enum.Font.GothamMedium
     titleLbl.Text = subtitle~="" and (hubName.."  |  "..subtitle) or hubName
-    titleLbl.TextColor3=P.TextDim; titleLbl.TextSize=12; titleLbl.TextXAlignment=Enum.TextXAlignment.Left
+    titleLbl.TextColor3=P.TextDim; titleLbl.TextSize=12
+    titleLbl.TextXAlignment=Enum.TextXAlignment.Left
     titleLbl.TextTruncate=Enum.TextTruncate.AtEnd; titleLbl.ZIndex=11; titleLbl.Parent=titlebar
 
     local ver = Instance.new("Frame")
-    ver.BackgroundColor3=P.Card; ver.Size=UDim2.new(0,52,0,20); ver.Position=UDim2.new(1,-64,0.5,-10)
-    ver.BorderSizePixel=0; ver.ZIndex=11; ver.Parent=titlebar; corner(ver,8)
+    ver.BackgroundColor3=P.Card; ver.Size=UDim2.new(0,52,0,20)
+    ver.Position=UDim2.new(1,-64,0.5,-10); ver.BorderSizePixel=0; ver.ZIndex=11; ver.Parent=titlebar
+    corner(ver,8)
     local verTxt = Instance.new("TextLabel")
-    verTxt.BackgroundTransparency=1; verTxt.Size=UDim2.new(1,0,1,0); verTxt.Font=Enum.Font.GothamMedium
-    verTxt.Text=versionTag; verTxt.TextColor3=P.TextDim; verTxt.TextSize=10; verTxt.ZIndex=12; verTxt.Parent=ver
+    verTxt.BackgroundTransparency=1; verTxt.Size=UDim2.new(1,0,1,0)
+    verTxt.Font=Enum.Font.GothamMedium; verTxt.Text=versionTag; verTxt.TextColor3=P.TextDim
+    verTxt.TextSize=10; verTxt.ZIndex=12; verTxt.Parent=ver
 
+    -- ==========================================
+    -- SIDEBAR
+    -- ==========================================
     sidebar = Instance.new("Frame")
-    sidebar.Name="Sidebar"; sidebar.BackgroundColor3=P.Sidebar; sidebar.BorderSizePixel=0
-    sidebar.Position=UDim2.new(0,0,0,TITLE_H); sidebar.Size=UDim2.new(0,SIDE_W,1,-TITLE_H); sidebar.ZIndex=5; sidebar.Parent=window
+    sidebar.Name="Sidebar"; sidebar.BackgroundColor3=P.Sidebar
+    sidebar.BorderSizePixel=0; sidebar.Position=UDim2.new(0,0,0,TITLE_H)
+    sidebar.Size=UDim2.new(0,SIDE_W,1,-TITLE_H); sidebar.ZIndex=5; sidebar.Parent=window
 
     local searchBox = Instance.new("Frame")
-    searchBox.BackgroundColor3=P.Search; searchBox.Size=UDim2.new(1,-20,0,32); searchBox.Position=UDim2.new(0,10,0,10)
-    searchBox.BorderSizePixel=0; searchBox.ZIndex=6; searchBox.Parent=sidebar; corner(searchBox,10)
+    searchBox.BackgroundColor3=P.Search; searchBox.Size=UDim2.new(1,-20,0,32)
+    searchBox.Position=UDim2.new(0,10,0,10); searchBox.BorderSizePixel=0
+    searchBox.ZIndex=6; searchBox.Parent=sidebar; corner(searchBox,10)
 
-    local searchIcon = Instance.new("TextLabel")
-    searchIcon.BackgroundTransparency=1; searchIcon.Size=UDim2.new(0,28,1,0); searchIcon.Font=Enum.Font.Gotham
-    searchIcon.Text="⌕"; searchIcon.TextColor3=P.TextMute; searchIcon.TextSize=14; searchIcon.ZIndex=7; searchIcon.Parent=searchBox
+    -- Search icon (proper icon, not emoji)
+    local searchIcon = Instance.new("ImageLabel")
+    searchIcon.BackgroundTransparency=1; searchIcon.Position=UDim2.new(0,8,0.5,-8)
+    searchIcon.Size=UDim2.new(0,16,0,16); searchIcon.Image="rbxassetid://"..ASSETS.Search
+    searchIcon.ImageColor3=P.TextMute; searchIcon.ZIndex=7; searchIcon.Parent=searchBox
 
     local searchInput = Instance.new("TextBox")
-    searchInput.BackgroundTransparency=1; searchInput.Position=UDim2.new(0,28,0,0); searchInput.Size=UDim2.new(1,-32,1,0)
-    searchInput.Font=Enum.Font.Gotham; searchInput.PlaceholderText="Search"; searchInput.PlaceholderColor3=P.TextMute
-    searchInput.Text=""; searchInput.TextColor3=P.Text; searchInput.TextSize=12; searchInput.TextXAlignment=Enum.TextXAlignment.Left
+    searchInput.BackgroundTransparency=1; searchInput.Position=UDim2.new(0,30,0,0)
+    searchInput.Size=UDim2.new(1,-36,1,0); searchInput.Font=Enum.Font.Gotham
+    searchInput.PlaceholderText="Search"; searchInput.PlaceholderColor3=P.TextMute
+    searchInput.Text=""; searchInput.TextColor3=P.Text; searchInput.TextSize=12
+    searchInput.TextXAlignment=Enum.TextXAlignment.Left
     searchInput.ClearTextOnFocus=false; searchInput.ZIndex=7; searchInput.Parent=searchBox
 
     local navScroll = Instance.new("ScrollingFrame")
-    navScroll.BackgroundTransparency=1; navScroll.Position=UDim2.new(0,0,0,50); navScroll.Size=UDim2.new(1,0,1,-58)
-    navScroll.ScrollBarThickness=2; navScroll.ScrollBarImageColor3=P.Accent; navScroll.ScrollBarImageTransparency=0.6
+    navScroll.BackgroundTransparency=1; navScroll.Position=UDim2.new(0,0,0,50)
+    navScroll.Size=UDim2.new(1,0,1,-58); navScroll.ScrollBarThickness=2
+    navScroll.ScrollBarImageColor3=P.Accent; navScroll.ScrollBarImageTransparency=0.6
     navScroll.CanvasSize=UDim2.new(0,0,0,0); navScroll.AutomaticCanvasSize=Enum.AutomaticSize.Y
     navScroll.BorderSizePixel=0; navScroll.ZIndex=6; navScroll.Parent=sidebar
     pad(navScroll,4,8,8,8); list(navScroll,3)
 
     content = Instance.new("Frame")
-    content.Name="Content"; content.BackgroundColor3=P.Content; content.BorderSizePixel=0
-    content.Position=UDim2.new(0,SIDE_W,0,TITLE_H); content.Size=UDim2.new(1,-SIDE_W,1,-TITLE_H)
-    content.ClipsDescendants=true; content.ZIndex=5; content.Parent=window
+    content.Name="Content"; content.BackgroundColor3=P.Content
+    content.BorderSizePixel=0; content.Position=UDim2.new(0,SIDE_W,0,TITLE_H)
+    content.Size=UDim2.new(1,-SIDE_W,1,-TITLE_H); content.ClipsDescendants=true
+    content.ZIndex=5; content.Parent=window
 
     local divider = Instance.new("Frame")
-    divider.BackgroundColor3=P.Border; divider.BackgroundTransparency=0.5; divider.BorderSizePixel=0
-    divider.Position=UDim2.new(0,SIDE_W-1,0,TITLE_H); divider.Size=UDim2.new(0,1,1,-TITLE_H); divider.ZIndex=8; divider.Parent=window
+    divider.BackgroundColor3=P.Border; divider.BackgroundTransparency=0.5
+    divider.BorderSizePixel=0; divider.Position=UDim2.new(0,SIDE_W-1,0,TITLE_H)
+    divider.Size=UDim2.new(0,1,1,-TITLE_H); divider.ZIndex=8; divider.Parent=window
 
+    -- ==========================================
+    -- DRAG BAR (FIX #9)
+    -- ==========================================
+    local dragBar = Instance.new("Frame")
+    dragBar.BackgroundColor3=P.Accent; dragBar.BackgroundTransparency=0.6
+    dragBar.BorderSizePixel=0; dragBar.AnchorPoint=Vector2.new(0.5,1)
+    dragBar.Position=UDim2.new(0.5,0,1,-5); dragBar.Size=UDim2.new(0,42,0,3)
+    dragBar.ZIndex=12; dragBar.Active=true; dragBar.Parent=window; corner(dragBar,2)
+
+    -- ==========================================
+    -- TRAFFIC LIGHTS (min/max)
+    -- ==========================================
     minDot = traffic(32, P.Warn, function()
         if isMin then return end
         isMin=true
         tween(window,{Size=UDim2.new(0,WIN_W,0,TITLE_H)},0.2)
         tween(shadow,{Size=UDim2.new(0,WIN_W+48,0,TITLE_H+48)},0.2)
-        sidebar.Visible=false; content.Visible=false
+        sidebar.Visible=false; content.Visible=false; dragBar.Visible=false
     end)
     maxDot = traffic(50, P.Success, function()
         if isMin then
             isMin=false
             tween(window,{Size=normalSize},0.2)
             tween(shadow,{Size=UDim2.new(0,normalSize.X.Offset+48,0,normalSize.Y.Offset+48)},0.2)
-            sidebar.Visible=true; content.Visible=true
+            sidebar.Visible=true; content.Visible=true; dragBar.Visible=true
         else
             local big=UDim2.new(0,700,0,520)
             tween(window,{Size=big},0.2); tween(shadow,{Size=UDim2.new(0,748,0,568)},0.2); normalSize=big
         end
     end)
 
+    -- ==========================================
+    -- DRAG LOGIC
+    -- ==========================================
     local dragging, dragStart, startPos
-    titlebar.InputBegan:Connect(function(input)
+    local function beginDrag(input)
         if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
             dragging=true; dragStart=input.Position; startPos=window.Position
         end
-    end)
+    end
+    titlebar.InputBegan:Connect(beginDrag)
+    dragBar.InputBegan:Connect(beginDrag)
+    dragBar.MouseEnter:Connect(function() tween(dragBar,{BackgroundTransparency=0.1},0.12) end)
+    dragBar.MouseLeave:Connect(function() tween(dragBar,{BackgroundTransparency=0.6},0.12) end)
+
     UserInputService.InputChanged:Connect(function(input)
         if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
             local d=input.Position-dragStart
             local np=UDim2.new(startPos.X.Scale,startPos.X.Offset+d.X,startPos.Y.Scale,startPos.Y.Offset+d.Y)
-            window.Position=np; shadow.Position=UDim2.new(np.X.Scale,np.X.Offset,np.Y.Scale,np.Y.Offset+6)
+            window.Position=np
+            shadow.Position=UDim2.new(np.X.Scale,np.X.Offset,np.Y.Scale,np.Y.Offset+6)
         end
     end)
     UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then dragging=false end
     end)
 
-    local notifGui = Instance.new("ScreenGui")
-    notifGui.Name="ZetaNotify"; notifGui.ResetOnSpawn=false; notifGui.DisplayOrder=999; notifGui.IgnoreGuiInset=true; notifGui.Parent=CoreGui
+    -- ==========================================
+    -- CONFIRMATION MODAL (FIX #5)
+    -- ==========================================
+    closeModal = Instance.new("Frame")
+    closeModal.Name="ConfirmModal"; closeModal.BackgroundColor3=Color3.new(0,0,0)
+    closeModal.BackgroundTransparency=0.5; closeModal.BorderSizePixel=0
+    closeModal.Size=UDim2.new(1,0,1,0); closeModal.ZIndex=500
+    closeModal.Visible=false; closeModal.Parent=window; corner(closeModal,16)
+
+    local modalBox = Instance.new("Frame")
+    modalBox.BackgroundColor3=P.Window; modalBox.BackgroundTransparency=0.05
+    modalBox.AnchorPoint=Vector2.new(0.5,0.5); modalBox.Position=UDim2.new(0.5,0,0.5,0)
+    modalBox.Size=UDim2.new(0,340,0,140); modalBox.ZIndex=501; modalBox.Parent=closeModal
+    corner(modalBox,12); stroke(modalBox,P.Border,0.4,1)
+
+    local modalTitle = Instance.new("TextLabel")
+    modalTitle.BackgroundTransparency=1; modalTitle.Position=UDim2.new(0,20,0,18)
+    modalTitle.Size=UDim2.new(1,-40,0,20); modalTitle.Font=Enum.Font.GothamBold
+    modalTitle.Text="Close Window"; modalTitle.TextColor3=P.Text; modalTitle.TextSize=15
+    modalTitle.TextXAlignment=Enum.TextXAlignment.Left; modalTitle.ZIndex=502; modalTitle.Parent=modalBox
+
+    local modalDesc = Instance.new("TextLabel")
+    modalDesc.BackgroundTransparency=1; modalDesc.Position=UDim2.new(0,20,0,42)
+    modalDesc.Size=UDim2.new(1,-40,0,32); modalDesc.Font=Enum.Font.Gotham
+    modalDesc.Text="Do you want to close this window?\nYou will not be able to open it again."
+    modalDesc.TextColor3=P.TextDim; modalDesc.TextSize=11
+    modalDesc.TextXAlignment=Enum.TextXAlignment.Left; modalDesc.TextYAlignment=Enum.TextYAlignment.Top
+    modalDesc.TextWrapped=true; modalDesc.ZIndex=502; modalDesc.Parent=modalBox
+
+    cancelModalBtn = Instance.new("TextButton")
+    cancelModalBtn.BackgroundColor3=P.Card; cancelModalBtn.Position=UDim2.new(0,20,1,-42)
+    cancelModalBtn.Size=UDim2.new(0.48,-28,0,30); cancelModalBtn.Font=Enum.Font.GothamMedium
+    cancelModalBtn.Text="Cancel"; cancelModalBtn.TextColor3=P.Text; cancelModalBtn.TextSize=12
+    cancelModalBtn.AutoButtonColor=false; cancelModalBtn.ZIndex=502; cancelModalBtn.Parent=modalBox
+    corner(cancelModalBtn,8)
+
+    confirmModalBtn = Instance.new("TextButton")
+    confirmModalBtn.BackgroundColor3=P.Danger; confirmModalBtn.Position=UDim2.new(0.5,8,1,-42)
+    confirmModalBtn.Size=UDim2.new(0.48,-28,0,30); confirmModalBtn.Font=Enum.Font.GothamMedium
+    confirmModalBtn.Text="Close"; confirmModalBtn.TextColor3=Color3.new(1,1,1); confirmModalBtn.TextSize=12
+    confirmModalBtn.AutoButtonColor=false; confirmModalBtn.ZIndex=502; confirmModalBtn.Parent=modalBox
+    corner(confirmModalBtn,8)
+
+    cancelModalBtn.MouseButton1Click:Connect(function() closeModal.Visible=false end)
+    confirmModalBtn.MouseButton1Click:Connect(function()
+        gui:Destroy()
+        if notifGui then notifGui:Destroy() end
+    end)
+
+    -- ==========================================
+    -- NOTIFICATIONS (FIX #3 - declared properly)
+    -- ==========================================
+    notifGui = Instance.new("ScreenGui")
+    notifGui.Name="ZetaNotify"; notifGui.ResetOnSpawn=false
+    notifGui.DisplayOrder=999; notifGui.IgnoreGuiInset=true; notifGui.Parent=CoreGui
+
     local notifRoot = Instance.new("Frame")
-    notifRoot.BackgroundTransparency=1; notifRoot.AnchorPoint=Vector2.new(1,0); notifRoot.Position=UDim2.new(1,-16,0,16)
-    notifRoot.Size=UDim2.new(0,280,1,-32); notifRoot.Parent=notifGui
-    local nLay=Instance.new("UIListLayout"); nLay.Padding=UDim.new(0,8); nLay.HorizontalAlignment=Enum.HorizontalAlignment.Right; nLay.Parent=notifRoot
+    notifRoot.BackgroundTransparency=1; notifRoot.AnchorPoint=Vector2.new(1,0)
+    notifRoot.Position=UDim2.new(1,-16,0,16); notifRoot.Size=UDim2.new(0,280,1,-32)
+    notifRoot.Parent=notifGui
+    local nLay=Instance.new("UIListLayout"); nLay.Padding=UDim.new(0,8)
+    nLay.HorizontalAlignment=Enum.HorizontalAlignment.Right; nLay.Parent=notifRoot
 
     local function Notify(text, duration)
         duration=duration or 3
-        local f=Instance.new("Frame"); f.BackgroundColor3=P.Card; f.Size=UDim2.new(1,0,0,52); f.Position=UDim2.new(1,40,0,0); f.Parent=notifRoot
+        local f=Instance.new("Frame"); f.BackgroundColor3=P.Card
+        f.Size=UDim2.new(1,0,0,56); f.Position=UDim2.new(1,40,0,0); f.Parent=notifRoot
         corner(f,12); stroke(f,P.Border,0.4,1)
-        local bar=Instance.new("Frame"); bar.BackgroundColor3=P.Accent; bar.Size=UDim2.new(0,3,1,-16); bar.Position=UDim2.new(0,0,0,8); bar.BorderSizePixel=0; bar.Parent=f; corner(bar,2)
-        local t1=Instance.new("TextLabel"); t1.BackgroundTransparency=1; t1.Position=UDim2.new(0,14,0,8); t1.Size=UDim2.new(1,-24,0,14)
-        t1.Font=Enum.Font.GothamBold; t1.Text=hubName; t1.TextColor3=P.Text; t1.TextSize=11; t1.TextXAlignment=Enum.TextXAlignment.Left; t1.Parent=f
-        local t2=Instance.new("TextLabel"); t2.BackgroundTransparency=1; t2.Position=UDim2.new(0,14,0,24); t2.Size=UDim2.new(1,-24,0,18)
-        t2.Font=Enum.Font.Gotham; t2.Text=tostring(text); t2.TextColor3=P.TextDim; t2.TextSize=11; t2.TextXAlignment=Enum.TextXAlignment.Left; t2.TextTruncate=Enum.TextTruncate.AtEnd; t2.Parent=f
+
+        -- Accent bar
+        local bar=Instance.new("Frame"); bar.BackgroundColor3=P.Accent
+        bar.Size=UDim2.new(0,3,1,-16); bar.Position=UDim2.new(0,0,0,8)
+        bar.BorderSizePixel=0; bar.Parent=f; corner(bar,2)
+
+        -- Icon (FIX #9)
+        local ico=Instance.new("ImageLabel"); ico.BackgroundTransparency=1
+        ico.Position=UDim2.new(0,14,0.5,-10); ico.Size=UDim2.new(0,20,0,20)
+        ico.Image="rbxassetid://"..ASSETS.Notify; ico.ImageColor3=P.Accent; ico.Parent=f
+
+        local t1=Instance.new("TextLabel"); t1.BackgroundTransparency=1
+        t1.Position=UDim2.new(0,44,0,10); t1.Size=UDim2.new(1,-56,0,14)
+        t1.Font=Enum.Font.GothamBold; t1.Text=hubName; t1.TextColor3=P.Text
+        t1.TextSize=11; t1.TextXAlignment=Enum.TextXAlignment.Left
+        t1.TextTruncate=Enum.TextTruncate.AtEnd; t1.Parent=f
+
+        local t2=Instance.new("TextLabel"); t2.BackgroundTransparency=1
+        t2.Position=UDim2.new(0,44,0,26); t2.Size=UDim2.new(1,-56,0,18)
+        t2.Font=Enum.Font.Gotham; t2.Text=tostring(text); t2.TextColor3=P.TextDim
+        t2.TextSize=11; t2.TextXAlignment=Enum.TextXAlignment.Left
+        t2.TextTruncate=Enum.TextTruncate.AtEnd; t2.Parent=f
+
+        -- Progress bar
+        local pBg=Instance.new("Frame"); pBg.BackgroundColor3=P.Border
+        pBg.Position=UDim2.new(0,14,1,-7); pBg.Size=UDim2.new(1,-28,0,2)
+        pBg.BorderSizePixel=0; pBg.Parent=f; corner(pBg,1)
+        local pBar=Instance.new("Frame"); pBar.BackgroundColor3=P.Accent
+        pBar.Size=UDim2.new(1,0,1,0); pBar.BorderSizePixel=0; pBar.Parent=pBg; corner(pBar,1)
+
         tween(f,{Position=UDim2.new(0,0,0,0)},0.24)
+        tween(pBar,{Size=UDim2.new(0,0,1,0)},duration)
         task.delay(duration,function()
-            tween(f,{Position=UDim2.new(1,40,0,0),BackgroundTransparency=1},0.2); task.wait(0.22); f:Destroy()
+            tween(f,{Position=UDim2.new(1,40,0,0),BackgroundTransparency=1},0.2)
+            task.wait(0.22); f:Destroy()
         end)
     end
 
+    -- ==========================================
+    -- STATE
+    -- ==========================================
     local tabs, navButtons, currentTab = {}, {}, nil
     local controlRegistry, openDropdowns, badgeIndex = {}, {}, 0
     local configSnapshotFn, configApplyFn
@@ -362,46 +570,94 @@ function ZetaAPI:CreateWindow(config)
         openDropdowns={}
     end
 
+    -- ==========================================
+    -- BACKGROUND SETTER (FIX #1) - Visually applies
+    -- ==========================================
+    local function applyBackground(id)
+        if id and tostring(id) ~= "" and tostring(id) ~= "nil" then
+            BgImage.Image = "rbxassetid://"..tostring(id)
+            BgImage.Visible = true
+            BgOverlay.BackgroundTransparency = 0.55
+            sidebar.BackgroundTransparency = 0.7
+            content.BackgroundTransparency = 0.7
+        else
+            BgImage.Visible = false
+            BgOverlay.BackgroundTransparency = 1
+            sidebar.BackgroundTransparency = 0
+            content.BackgroundTransparency = 0
+        end
+    end
+
+    -- Theme refresh
     onTheme(function()
-        window.BackgroundColor3=P.Window; sidebar.BackgroundColor3=P.Sidebar; content.BackgroundColor3=P.Content
-        searchBox.BackgroundColor3=P.Search; winStroke.Color=P.Border; divider.BackgroundColor3=P.Border
-        titleLbl.TextColor3=P.TextDim; ver.BackgroundColor3=P.Card; verTxt.TextColor3=P.TextDim
-        closeDot.BackgroundColor3=P.Danger; minDot.BackgroundColor3=P.Warn; maxDot.BackgroundColor3=P.Success
+        window.BackgroundColor3=P.Window; sidebar.BackgroundColor3=P.Sidebar
+        content.BackgroundColor3=P.Content; searchBox.BackgroundColor3=P.Search
+        winStroke.Color=P.Border; divider.BackgroundColor3=P.Border
+        titleLbl.TextColor3=P.TextDim; ver.BackgroundColor3=P.Card
+        verTxt.TextColor3=P.TextDim
+        closeDot.BackgroundColor3=P.Danger; minDot.BackgroundColor3=P.Warn
+        maxDot.BackgroundColor3=P.Success; dragBar.BackgroundColor3=P.Accent
     end)
 
+    -- ==========================================
+    -- WINDOW API
+    -- ==========================================
     local WindowAPI = {}
     WindowAPI.__index = WindowAPI
 
-    function WindowAPI:CreateTab(name, iconText)
+    function WindowAPI:CreateTab(name, iconIdText)
         badgeIndex = badgeIndex + 1
-        local badgeCol = BADGE_COLORS[((badgeIndex-1) % #BADGE_COLORS)+1]
+        local badgeColors = {
+            hex("6B7280"), hex("22C55E"), hex("3B82F6"), hex("A78BFA"),
+            hex("F59E0B"), hex("EF4444"), hex("06B6D4"), hex("EC4899"),
+        }
+        local badgeCol = badgeColors[((badgeIndex-1) % #badgeColors)+1]
 
         local container = Instance.new("ScrollingFrame")
-        container.Name="Tab_"..name; container.BackgroundTransparency=1; container.Size=UDim2.new(1,0,1,0)
-        container.CanvasSize=UDim2.new(0,0,0,0); container.AutomaticCanvasSize=Enum.AutomaticSize.Y
-        container.ScrollBarThickness=3; container.ScrollBarImageColor3=P.Accent; container.ScrollBarImageTransparency=0.55
-        container.BorderSizePixel=0; container.Visible=false; container.ZIndex=6; container.Parent=content
+        container.Name="Tab_"..name; container.BackgroundTransparency=1
+        container.Size=UDim2.new(1,0,1,0); container.CanvasSize=UDim2.new(0,0,0,0)
+        container.AutomaticCanvasSize=Enum.AutomaticSize.Y
+        container.ScrollBarThickness=3; container.ScrollBarImageColor3=P.Accent
+        container.ScrollBarImageTransparency=0.55; container.BorderSizePixel=0
+        container.Visible=false; container.ZIndex=6; container.Parent=content
         pad(container,14,16,14,14); list(container,14)
         tabs[name]=container
 
         local nav = Instance.new("TextButton")
-        nav.BackgroundColor3=P.Card; nav.BackgroundTransparency=1; nav.Size=UDim2.new(1,0,0,34)
-        nav.Text=""; nav.AutoButtonColor=false; nav.LayoutOrder=badgeIndex; nav.ZIndex=7; nav.Parent=navScroll; corner(nav,10)
+        nav.BackgroundColor3=P.Card; nav.BackgroundTransparency=1
+        nav.Size=UDim2.new(1,0,0,34); nav.Text=""; nav.AutoButtonColor=false
+        nav.LayoutOrder=badgeIndex; nav.ZIndex=7; nav.Parent=navScroll; corner(nav,10)
 
         local badge = Instance.new("Frame")
-        badge.BackgroundColor3=badgeCol; badge.Size=UDim2.new(0,22,0,22); badge.Position=UDim2.new(0,8,0.5,-11)
-        badge.BorderSizePixel=0; badge.ZIndex=8; badge.Parent=nav; corner(badge,7)
-        local badgeIcon = Instance.new("TextLabel")
-        badgeIcon.BackgroundTransparency=1; badgeIcon.Size=UDim2.new(1,0,1,0); badgeIcon.Font=Enum.Font.GothamBold
-        badgeIcon.Text=(iconText and tostring(iconText):sub(1,1)) or name:sub(1,1)
-        badgeIcon.TextColor3=Color3.new(1,1,1); badgeIcon.TextSize=11; badgeIcon.ZIndex=9; badgeIcon.Parent=badge
+        badge.BackgroundColor3=badgeCol; badge.Size=UDim2.new(0,22,0,22)
+        badge.Position=UDim2.new(0,8,0.5,-11); badge.BorderSizePixel=0
+        badge.ZIndex=8; badge.Parent=nav; corner(badge,7)
+
+        -- Badge icon: use proper asset if passed, else first letter
+        local badgeIcon
+        if iconIdText then
+            badgeIcon = Instance.new("ImageLabel")
+            badgeIcon.BackgroundTransparency=1
+            badgeIcon.Size=UDim2.new(0,14,0,14); badgeIcon.Position=UDim2.new(0.5,-7,0.5,-7)
+            badgeIcon.Image=iconIdText
+            badgeIcon.ImageColor3=Color3.new(1,1,1); badgeIcon.ZIndex=9; badgeIcon.Parent=badge
+        else
+            badgeIcon = Instance.new("TextLabel")
+            badgeIcon.BackgroundTransparency=1; badgeIcon.Size=UDim2.new(1,0,1,0)
+            badgeIcon.Font=Enum.Font.GothamBold; badgeIcon.Text=name:sub(1,1)
+            badgeIcon.TextColor3=Color3.new(1,1,1); badgeIcon.TextSize=11
+            badgeIcon.ZIndex=9; badgeIcon.Parent=badge
+        end
 
         local navText = Instance.new("TextLabel")
-        navText.BackgroundTransparency=1; navText.Position=UDim2.new(0,38,0,0); navText.Size=UDim2.new(1,-44,1,0)
-        navText.Font=Enum.Font.GothamMedium; navText.Text=name; navText.TextColor3=P.TextDim; navText.TextSize=12
-        navText.TextXAlignment=Enum.TextXAlignment.Left; navText.TextTruncate=Enum.TextTruncate.AtEnd; navText.ZIndex=8; navText.Parent=nav
+        navText.BackgroundTransparency=1; navText.Position=UDim2.new(0,38,0,0)
+        navText.Size=UDim2.new(1,-44,1,0); navText.Font=Enum.Font.GothamMedium
+        navText.Text=name; navText.TextColor3=P.TextDim; navText.TextSize=12
+        navText.TextXAlignment=Enum.TextXAlignment.Left
+        navText.TextTruncate=Enum.TextTruncate.AtEnd; navText.ZIndex=8; navText.Parent=nav
 
         nav.MouseEnter:Connect(function()
+            playSnd(sHover)
             if currentTab~=name then tween(nav,{BackgroundTransparency=0.5,BackgroundColor3=P.Card},0.12) end
         end)
         nav.MouseLeave:Connect(function()
@@ -410,9 +666,11 @@ function ZetaAPI:CreateWindow(config)
         nav.MouseButton1Click:Connect(function() self:SelectTab(name) end)
         navButtons[name]={btn=nav,text=navText,badge=badge}
 
+        -- Search filter (FIX #11 - better matching)
         searchInput:GetPropertyChangedSignal("Text"):Connect(function()
-            local q=string.lower(searchInput.Text)
-            nav.Visible = (q=="" or string.find(string.lower(name),q,1,true)~=nil)
+            local q = string.lower(searchInput.Text)
+            local visible = (q=="" or string.find(string.lower(name), q, 1, true) ~= nil)
+            nav.Visible = visible
         end)
 
         if not currentTab then self:SelectTab(name) end
@@ -422,21 +680,28 @@ function ZetaAPI:CreateWindow(config)
 
         function TabAPI:CreateSection(title)
             local section = Instance.new("Frame")
-            section.BackgroundTransparency=1; section.Size=UDim2.new(1,0,0,0); section.AutomaticSize=Enum.AutomaticSize.Y
-            section.LayoutOrder=#container:GetChildren(); section.ZIndex=7; section.Parent=container; list(section,8)
+            section.BackgroundTransparency=1; section.Size=UDim2.new(1,0,0,0)
+            section.AutomaticSize=Enum.AutomaticSize.Y
+            section.LayoutOrder=#container:GetChildren(); section.ZIndex=7
+            section.Parent=container; list(section,8)
 
             local header = Instance.new("TextLabel")
-            header.BackgroundTransparency=1; header.Size=UDim2.new(1,0,0,16); header.Font=Enum.Font.GothamMedium
-            header.Text=title; header.TextColor3=P.TextDim; header.TextSize=12; header.TextXAlignment=Enum.TextXAlignment.Left
+            header.BackgroundTransparency=1; header.Size=UDim2.new(1,0,0,16)
+            header.Font=Enum.Font.GothamMedium; header.Text=title
+            header.TextColor3=P.TextDim; header.TextSize=12
+            header.TextXAlignment=Enum.TextXAlignment.Left
             header.LayoutOrder=1; header.ZIndex=8; header.Parent=section
+            regTyping(header, title)
             onTheme(function() if header and header.Parent then header.TextColor3=P.TextDim end end)
 
             local Sec = {}
             Sec.__index = Sec
 
             local function makeCard(h)
-                local row=Instance.new("Frame"); row.BackgroundColor3=P.Card; row.Size=UDim2.new(1,0,0,h or 44)
-                row.BorderSizePixel=0; row.LayoutOrder=#section:GetChildren(); row.ZIndex=8; row.Parent=section; corner(row,12)
+                local row=Instance.new("Frame"); row.BackgroundColor3=P.Card
+                row.Size=UDim2.new(1,0,0,h or 44); row.BorderSizePixel=0
+                row.LayoutOrder=#section:GetChildren(); row.ZIndex=8
+                row.Parent=section; corner(row,12)
                 onTheme(function() if row and row.Parent then row.BackgroundColor3=P.Card end end)
                 return row
             end
@@ -448,45 +713,62 @@ function ZetaAPI:CreateWindow(config)
                 local row=makeCard(hasDesc and 54 or 44)
 
                 local title=Instance.new("TextLabel")
-                title.BackgroundTransparency=1; title.Position=UDim2.new(0,14,0,hasDesc and 8 or 0)
-                title.Size=UDim2.new(1,-70,0,hasDesc and 16 or 44); title.Font=Enum.Font.GothamMedium
-                title.Text=opts.Name or "Toggle"; title.TextColor3=P.Text; title.TextSize=13
+                title.BackgroundTransparency=1
+                title.Position=UDim2.new(0,14,0,hasDesc and 8 or 0)
+                title.Size=UDim2.new(1,-70,0,hasDesc and 16 or 44)
+                title.Font=Enum.Font.GothamMedium; title.Text=opts.Name or "Toggle"
+                title.TextColor3=P.Text; title.TextSize=13
                 title.TextXAlignment=Enum.TextXAlignment.Left
                 title.TextYAlignment=hasDesc and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
                 title.TextTruncate=Enum.TextTruncate.AtEnd; title.ZIndex=9; title.Parent=row
+                regTyping(title, opts.Name or "Toggle")
 
                 if hasDesc then
                     local desc=Instance.new("TextLabel")
-                    desc.BackgroundTransparency=1; desc.Position=UDim2.new(0,14,0,28); desc.Size=UDim2.new(1,-70,0,14)
-                    desc.Font=Enum.Font.Gotham; desc.Text=opts.Description; desc.TextColor3=P.TextMute; desc.TextSize=11
-                    desc.TextXAlignment=Enum.TextXAlignment.Left; desc.TextTruncate=Enum.TextTruncate.AtEnd; desc.ZIndex=9; desc.Parent=row
+                    desc.BackgroundTransparency=1; desc.Position=UDim2.new(0,14,0,28)
+                    desc.Size=UDim2.new(1,-70,0,14); desc.Font=Enum.Font.Gotham
+                    desc.Text=opts.Description; desc.TextColor3=P.TextMute; desc.TextSize=11
+                    desc.TextXAlignment=Enum.TextXAlignment.Left
+                    desc.TextTruncate=Enum.TextTruncate.AtEnd; desc.ZIndex=9; desc.Parent=row
                 end
 
                 local track=Instance.new("Frame")
-                track.BackgroundColor3=state and P.Accent or P.Border; track.Position=UDim2.new(1,-52,0.5,-11)
-                track.Size=UDim2.new(0,40,0,22); track.ZIndex=9; track.Parent=row; corner(track,11)
+                track.BackgroundColor3=state and P.Accent or P.Border
+                track.Position=UDim2.new(1,-52,0.5,-11); track.Size=UDim2.new(0,40,0,22)
+                track.ZIndex=9; track.Parent=row; corner(track,11)
+
                 local knob=Instance.new("Frame")
-                knob.BackgroundColor3=P.Thumb; knob.Position=state and UDim2.new(1,-20,0.5,-8) or UDim2.new(0,4,0.5,-8)
-                knob.Size=UDim2.new(0,16,0,16); knob.ZIndex=10; knob.Parent=track; corner(knob,8)
+                knob.BackgroundColor3=P.Thumb
+                knob.Position=state and UDim2.new(1,-20,0.5,-8) or UDim2.new(0,4,0.5,-8)
+                knob.Size=UDim2.new(0,16,0,16); knob.ZIndex=10; knob.Parent=track
+                corner(knob,8)
 
                 local function setState(v, silent)
                     state=v and true or false
+                    if not silent then playSnd(sToggle) end
                     tween(track,{BackgroundColor3=state and P.Accent or P.Border},0.16)
                     tween(knob,{Position=state and UDim2.new(1,-20,0.5,-8) or UDim2.new(0,4,0.5,-8)},0.16)
                     if not silent and opts.Callback then task.spawn(opts.Callback, state) end
                 end
+
                 row.InputBegan:Connect(function(input)
-                    if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+                    if input.UserInputType==Enum.UserInputType.MouseButton1
+                    or input.UserInputType==Enum.UserInputType.Touch then
                         setState(not state)
                     end
                 end)
+                row.MouseEnter:Connect(function() playSnd(sHover) end)
+
                 onTheme(function()
                     if track and track.Parent then track.BackgroundColor3=state and P.Accent or P.Border end
                     if title and title.Parent then title.TextColor3=P.Text end
                 end)
+
                 local handle={
-                    Set=function(_,v,s) setState(v,s) end, SetState=function(_,v,s) setState(v,s) end,
-                    Get=function() return state end, GetState=function() return state end,
+                    Set=function(_,v,s) setState(v,s) end,
+                    SetState=function(_,v,s) setState(v,s) end,
+                    Get=function() return state end,
+                    GetState=function() return state end,
                 }
                 if opts.Name then controlRegistry[opts.Name]=handle end
                 return handle
@@ -501,56 +783,76 @@ function ZetaAPI:CreateWindow(config)
                 local row=makeCard(56)
 
                 local title=Instance.new("TextLabel")
-                title.BackgroundTransparency=1; title.Position=UDim2.new(0,14,0,6); title.Size=UDim2.new(0.55,0,0,16)
-                title.Font=Enum.Font.GothamMedium; title.Text=opts.Name or "Slider"; title.TextColor3=P.Text; title.TextSize=13
+                title.BackgroundTransparency=1; title.Position=UDim2.new(0,14,0,6)
+                title.Size=UDim2.new(0.55,0,0,16); title.Font=Enum.Font.GothamMedium
+                title.Text=opts.Name or "Slider"; title.TextColor3=P.Text; title.TextSize=13
                 title.TextXAlignment=Enum.TextXAlignment.Left; title.ZIndex=9; title.Parent=row
+                regTyping(title, opts.Name or "Slider")
 
                 local valLbl=Instance.new("TextLabel")
-                valLbl.BackgroundTransparency=1; valLbl.Position=UDim2.new(1,-56,0,6); valLbl.Size=UDim2.new(0,42,0,16)
-                valLbl.Font=Enum.Font.GothamMedium; valLbl.Text=forceInt and tostring(math.floor(val)) or string.format("%.1f",val)
-                valLbl.TextColor3=P.TextDim; valLbl.TextSize=12; valLbl.TextXAlignment=Enum.TextXAlignment.Right; valLbl.ZIndex=9; valLbl.Parent=row
+                valLbl.BackgroundTransparency=1; valLbl.Position=UDim2.new(1,-56,0,6)
+                valLbl.Size=UDim2.new(0,42,0,16); valLbl.Font=Enum.Font.GothamMedium
+                valLbl.Text=forceInt and tostring(math.floor(val)) or string.format("%.1f",val)
+                valLbl.TextColor3=P.TextDim; valLbl.TextSize=12
+                valLbl.TextXAlignment=Enum.TextXAlignment.Right; valLbl.ZIndex=9; valLbl.Parent=row
 
                 local track=Instance.new("Frame")
-                track.BackgroundColor3=P.Border; track.Position=UDim2.new(0,14,0,36); track.Size=UDim2.new(1,-28,0,4); track.ZIndex=9; track.Parent=row; corner(track,2)
+                track.BackgroundColor3=P.Border; track.Position=UDim2.new(0,14,0,36)
+                track.Size=UDim2.new(1,-28,0,4); track.ZIndex=9; track.Parent=row; corner(track,2)
+
                 local fill=Instance.new("Frame")
-                fill.BackgroundColor3=P.Accent; fill.Size=UDim2.new(math.clamp((val-min)/math.max(1e-6,max-min),0,1),0,1,0); fill.ZIndex=10; fill.Parent=track; corner(fill,2)
+                fill.BackgroundColor3=P.Accent
+                fill.Size=UDim2.new(math.clamp((val-min)/math.max(1e-6,max-min),0,1),0,1,0)
+                fill.ZIndex=10; fill.Parent=track; corner(fill,2)
+
                 local thumb=Instance.new("Frame")
                 thumb.BackgroundColor3=P.Thumb; thumb.AnchorPoint=Vector2.new(0.5,0.5)
                 thumb.Position=UDim2.new(math.clamp((val-min)/math.max(1e-6,max-min),0,1),0,0.5,0)
-                thumb.Size=UDim2.new(0,14,0,14); thumb.ZIndex=11; thumb.Parent=track; corner(thumb,7); stroke(thumb,P.Accent,0.3,1)
+                thumb.Size=UDim2.new(0,14,0,14); thumb.ZIndex=11; thumb.Parent=track
+                corner(thumb,7); stroke(thumb,P.Accent,0.3,1)
 
                 local function setVal(v, silent)
-                    val=math.clamp(v,min,max); if forceInt then val=math.floor(val+0.5) end
+                    val=math.clamp(v,min,max)
+                    if forceInt then val=math.floor(val+0.5) end
                     local pct=(val-min)/math.max(1e-6,max-min)
-                    fill.Size=UDim2.new(pct,0,1,0); thumb.Position=UDim2.new(pct,0,0.5,0)
+                    fill.Size=UDim2.new(pct,0,1,0)
+                    thumb.Position=UDim2.new(pct,0,0.5,0)
                     valLbl.Text=forceInt and tostring(math.floor(val)) or string.format("%.1f",val)
                     if not silent and opts.Callback then task.spawn(opts.Callback, val) end
                 end
+
                 local dragging=false
                 local function fromX(x)
                     local pct=math.clamp((x-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),0,1)
                     setVal(min+pct*(max-min))
                 end
                 track.InputBegan:Connect(function(input)
-                    if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+                    if input.UserInputType==Enum.UserInputType.MouseButton1
+                    or input.UserInputType==Enum.UserInputType.Touch then
                         dragging=true; fromX(input.Position.X)
                     end
                 end)
                 UserInputService.InputChanged:Connect(function(input)
-                    if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
+                    if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement
+                    or input.UserInputType==Enum.UserInputType.Touch) then
                         fromX(input.Position.X)
                     end
                 end)
                 UserInputService.InputEnded:Connect(function(input)
-                    if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then dragging=false end
+                    if input.UserInputType==Enum.UserInputType.MouseButton1
+                    or input.UserInputType==Enum.UserInputType.Touch then dragging=false end
                 end)
+
                 onTheme(function()
                     if fill and fill.Parent then fill.BackgroundColor3=P.Accent end
                     if title and title.Parent then title.TextColor3=P.Text end
                 end)
+
                 local handle={
-                    Set=function(_,v,s) setVal(v,s) end, SetValue=function(_,v,s) setVal(v,s) end,
-                    Get=function() return val end, GetValue=function() return val end,
+                    Set=function(_,v,s) setVal(v,s) end,
+                    SetValue=function(_,v,s) setVal(v,s) end,
+                    Get=function() return val end,
+                    GetValue=function() return val end,
                 }
                 if opts.Name then controlRegistry[opts.Name]=handle end
                 return handle
@@ -564,18 +866,25 @@ function ZetaAPI:CreateWindow(config)
                 local row=makeCard(44)
 
                 local title=Instance.new("TextLabel")
-                title.BackgroundTransparency=1; title.Position=UDim2.new(0,14,0,0); title.Size=UDim2.new(0.4,0,1,0)
-                title.Font=Enum.Font.GothamMedium; title.Text=opts.Name or "Dropdown"; title.TextColor3=P.Text; title.TextSize=13
-                title.TextXAlignment=Enum.TextXAlignment.Left; title.ZIndex=9; title.Parent=row
+                title.BackgroundTransparency=1; title.Position=UDim2.new(0,14,0,0)
+                title.Size=UDim2.new(0.4,0,1,0); title.Font=Enum.Font.GothamMedium
+                title.Text=opts.Name or "Dropdown"; title.TextColor3=P.Text
+                title.TextSize=13; title.TextXAlignment=Enum.TextXAlignment.Left
+                title.ZIndex=9; title.Parent=row
+                regTyping(title, opts.Name or "Dropdown")
 
                 local btn=Instance.new("TextButton")
-                btn.BackgroundColor3=P.Search; btn.Position=UDim2.new(1,-130,0.5,-14); btn.Size=UDim2.new(0,116,0,28)
-                btn.Font=Enum.Font.Gotham; btn.Text="  "..tostring(current); btn.TextColor3=P.Text; btn.TextSize=11
-                btn.TextXAlignment=Enum.TextXAlignment.Left; btn.AutoButtonColor=false; btn.ZIndex=9; btn.Parent=row; corner(btn,8)
+                btn.BackgroundColor3=P.Search; btn.Position=UDim2.new(1,-130,0.5,-14)
+                btn.Size=UDim2.new(0,116,0,28); btn.Font=Enum.Font.Gotham
+                btn.Text="  "..tostring(current); btn.TextColor3=P.Text; btn.TextSize=11
+                btn.TextXAlignment=Enum.TextXAlignment.Left; btn.AutoButtonColor=false
+                btn.ZIndex=9; btn.Parent=row; corner(btn,8)
 
-                local arrow=Instance.new("TextLabel")
-                arrow.BackgroundTransparency=1; arrow.Position=UDim2.new(1,-18,0,0); arrow.Size=UDim2.new(0,14,1,0)
-                arrow.Font=Enum.Font.Gotham; arrow.Text="▾"; arrow.TextColor3=P.TextMute; arrow.TextSize=12; arrow.ZIndex=10; arrow.Parent=btn
+                -- Proper arrow icon (FIX #6)
+                local arrow=Instance.new("ImageLabel")
+                arrow.BackgroundTransparency=1; arrow.Position=UDim2.new(1,-18,0.5,-5)
+                arrow.Size=UDim2.new(0,10,0,10); arrow.Image="rbxassetid://"..ASSETS.Arrow
+                arrow.ImageColor3=P.TextMute; arrow.Rotation=0; arrow.ZIndex=10; arrow.Parent=btn
 
                 local function closeList()
                     if not isOpen then return end
@@ -584,31 +893,52 @@ function ZetaAPI:CreateWindow(config)
                         local lf=listFrame; listFrame=nil
                         tween(lf,{Size=UDim2.new(0,lf.Size.X.Offset,0,0)},0.12)
                         task.delay(0.13,function() if lf then lf:Destroy() end end)
+                        tween(arrow,{Rotation=0},0.15)
                     end
                 end
+
                 local function openList()
                     if isOpen then return end
-                    closeAllDropdowns(); isOpen=true; table.insert(openDropdowns, closeList)
+                    closeAllDropdowns(); isOpen=true
+                    table.insert(openDropdowns, closeList)
+
                     local abs=btn.AbsolutePosition; local wabs=window.AbsolutePosition
                     local listW=math.max(btn.AbsoluteSize.X,130); local itemH=28
                     local listH=math.min(#options*itemH+8,6*itemH+8)
                     local lx=abs.X-wabs.X; local ly=abs.Y-wabs.Y+btn.AbsoluteSize.Y+4
-                    if ly+listH>window.AbsoluteSize.Y-8 then ly=abs.Y-wabs.Y-listH-4 end
+
+                    if ly+listH > window.AbsoluteSize.Y-8 then
+                        ly=abs.Y-wabs.Y-listH-4
+                    end
+
                     listFrame=Instance.new("ScrollingFrame")
-                    listFrame.BackgroundColor3=P.Card; listFrame.Position=UDim2.new(0,lx,0,ly)
-                    listFrame.Size=UDim2.new(0,listW,0,0); listFrame.CanvasSize=UDim2.new(0,0,0,#options*itemH+8)
-                    listFrame.ScrollBarThickness=2; listFrame.ScrollBarImageColor3=P.Accent; listFrame.BorderSizePixel=0
-                    listFrame.ZIndex=200; listFrame.ClipsDescendants=true; listFrame.Parent=window
-                    corner(listFrame,10); stroke(listFrame,P.Border,0.35,1); pad(listFrame,4,4,4,4); list(listFrame,2)
+                    listFrame.BackgroundColor3=P.Card
+                    listFrame.Position=UDim2.new(0,lx,0,ly)
+                    listFrame.Size=UDim2.new(0,listW,0,0)
+                    listFrame.CanvasSize=UDim2.new(0,0,0,#options*itemH+8)
+                    listFrame.ScrollBarThickness=2; listFrame.ScrollBarImageColor3=P.Accent
+                    listFrame.BorderSizePixel=0; listFrame.ZIndex=200
+                    listFrame.ClipsDescendants=true; listFrame.Parent=window
+                    corner(listFrame,10); stroke(listFrame,P.Border,0.35,1)
+                    pad(listFrame,4,4,4,4); list(listFrame,2)
+
                     for i,opt in ipairs(options) do
                         local on=opt==current
                         local ob=Instance.new("TextButton")
-                        ob.BackgroundColor3=on and P.Accent or P.Card; ob.BackgroundTransparency=on and 0 or 1
-                        ob.Size=UDim2.new(1,0,0,26); ob.Font=Enum.Font.Gotham; ob.Text="  "..tostring(opt)
-                        ob.TextColor3=on and Color3.new(1,1,1) or P.Text; ob.TextSize=11; ob.TextXAlignment=Enum.TextXAlignment.Left
-                        ob.AutoButtonColor=false; ob.LayoutOrder=i; ob.ZIndex=201; ob.Parent=listFrame; corner(ob,6)
+                        ob.BackgroundColor3=on and P.Accent or P.Card
+                        ob.BackgroundTransparency=on and 0 or 1
+                        ob.Size=UDim2.new(1,0,0,26); ob.Font=Enum.Font.Gotham
+                        ob.Text="  "..tostring(opt)
+                        ob.TextColor3=on and Color3.new(1,1,1) or P.Text
+                        ob.TextSize=11; ob.TextXAlignment=Enum.TextXAlignment.Left
+                        ob.AutoButtonColor=false; ob.LayoutOrder=i
+                        ob.ZIndex=201; ob.Parent=listFrame; corner(ob,6)
+
                         ob.MouseEnter:Connect(function()
-                            if opt~=current then tween(ob,{BackgroundTransparency=0.5,BackgroundColor3=P.CardHi},0.1) end
+                            playSnd(sHover)
+                            if opt~=current then
+                                tween(ob,{BackgroundTransparency=0.5,BackgroundColor3=P.CardHi},0.1)
+                            end
                         end)
                         ob.MouseLeave:Connect(function()
                             if opt~=current then tween(ob,{BackgroundTransparency=1},0.1) end
@@ -618,16 +948,27 @@ function ZetaAPI:CreateWindow(config)
                             if opts.Callback then task.spawn(opts.Callback, opt) end
                         end)
                     end
+
                     tween(listFrame,{Size=UDim2.new(0,listW,0,listH)},0.16)
+                    tween(arrow,{Rotation=180},0.15)
                 end
-                btn.MouseButton1Click:Connect(function() if isOpen then closeList() else openList() end end)
+
+                btn.MouseButton1Click:Connect(function()
+                    if isOpen then closeList() else openList() end
+                end)
+
                 local handle={
-                    Set=function(_,v) if table.find(options,v) then current=v; btn.Text="  "..tostring(v) end end,
+                    Set=function(_,v) if table.find(options,v) then
+                        current=v; btn.Text="  "..tostring(v)
+                    end end,
                     SetValue=function(_,v) handle:Set(v) end,
-                    Get=function() return current end, GetValue=function() return current end,
+                    Get=function() return current end,
+                    GetValue=function() return current end,
                     SetOptions=function(_,opts2,keep)
                         options=opts2 or options
-                        if not keep or not table.find(options,current) then current=options[1]; btn.Text="  "..tostring(current or "") end
+                        if not keep or not table.find(options,current) then
+                            current=options[1]; btn.Text="  "..tostring(current or "")
+                        end
                     end,
                     GetOptions=function() return options end,
                 }
@@ -638,13 +979,28 @@ function ZetaAPI:CreateWindow(config)
             function Sec:CreateButton(opts)
                 opts=opts or {}
                 local btn=Instance.new("TextButton")
-                btn.BackgroundColor3=P.Card; btn.Size=UDim2.new(1,0,0,40); btn.Font=Enum.Font.GothamMedium
-                btn.Text=opts.Name or "Button"; btn.TextColor3=P.Text; btn.TextSize=13; btn.AutoButtonColor=false
-                btn.LayoutOrder=#section:GetChildren(); btn.ZIndex=8; btn.Parent=section; corner(btn,12)
-                btn.MouseEnter:Connect(function() tween(btn,{BackgroundColor3=P.CardHi},0.12) end)
-                btn.MouseLeave:Connect(function() tween(btn,{BackgroundColor3=P.Card},0.12) end)
-                btn.MouseButton1Click:Connect(function() if opts.Callback then task.spawn(opts.Callback) end end)
-                onTheme(function() if btn and btn.Parent then btn.BackgroundColor3=P.Card; btn.TextColor3=P.Text end end)
+                btn.BackgroundColor3=P.Card; btn.Size=UDim2.new(1,0,0,40)
+                btn.Font=Enum.Font.GothamMedium; btn.Text=opts.Name or "Button"
+                btn.TextColor3=P.Text; btn.TextSize=13; btn.AutoButtonColor=false
+                btn.LayoutOrder=#section:GetChildren(); btn.ZIndex=8
+                btn.Parent=section; corner(btn,12)
+                regTyping(btn, opts.Name or "Button")
+
+                btn.MouseEnter:Connect(function()
+                    playSnd(sHover)
+                    tween(btn,{BackgroundColor3=P.CardHi},0.12)
+                end)
+                btn.MouseLeave:Connect(function()
+                    tween(btn,{BackgroundColor3=P.Card},0.12)
+                end)
+                btn.MouseButton1Click:Connect(function()
+                    if opts.Callback then task.spawn(opts.Callback) end
+                end)
+                onTheme(function()
+                    if btn and btn.Parent then
+                        btn.BackgroundColor3=P.Card; btn.TextColor3=P.Text
+                    end
+                end)
                 return btn
             end
 
@@ -652,16 +1008,29 @@ function ZetaAPI:CreateWindow(config)
                 opts=opts or {}
                 local row=makeCard(64)
                 local title=Instance.new("TextLabel")
-                title.BackgroundTransparency=1; title.Position=UDim2.new(0,14,0,6); title.Size=UDim2.new(1,-28,0,14)
-                title.Font=Enum.Font.GothamMedium; title.Text=opts.Name or "Input"; title.TextColor3=P.Text; title.TextSize=12
-                title.TextXAlignment=Enum.TextXAlignment.Left; title.ZIndex=9; title.Parent=row
+                title.BackgroundTransparency=1; title.Position=UDim2.new(0,14,0,6)
+                title.Size=UDim2.new(1,-28,0,14); title.Font=Enum.Font.GothamMedium
+                title.Text=opts.Name or "Input"; title.TextColor3=P.Text
+                title.TextSize=12; title.TextXAlignment=Enum.TextXAlignment.Left
+                title.ZIndex=9; title.Parent=row
+                regTyping(title, opts.Name or "Input")
+
                 local box=Instance.new("TextBox")
-                box.BackgroundColor3=P.Search; box.Position=UDim2.new(0,14,0,28); box.Size=UDim2.new(1,-28,0,26)
-                box.Font=Enum.Font.Gotham; box.Text=opts.Default or ""; box.PlaceholderText=opts.Placeholder or ""
-                box.TextColor3=P.Text; box.PlaceholderColor3=P.TextMute; box.TextSize=12; box.ClearTextOnFocus=false
-                box.ZIndex=9; box.Parent=row; corner(box,8); pad(box,0,0,10,10)
-                box.FocusLost:Connect(function() if opts.Callback then task.spawn(opts.Callback, box.Text) end end)
-                local handle={ Set=function(_,v) box.Text=tostring(v) end, Get=function() return box.Text end }
+                box.BackgroundColor3=P.Search; box.Position=UDim2.new(0,14,0,28)
+                box.Size=UDim2.new(1,-28,0,26); box.Font=Enum.Font.Gotham
+                box.Text=opts.Default or ""; box.PlaceholderText=opts.Placeholder or ""
+                box.TextColor3=P.Text; box.PlaceholderColor3=P.TextMute
+                box.TextSize=12; box.ClearTextOnFocus=false; box.ZIndex=9
+                box.Parent=row; corner(box,8); pad(box,0,0,10,10)
+
+                box.FocusLost:Connect(function()
+                    if opts.Callback then task.spawn(opts.Callback, box.Text) end
+                end)
+
+                local handle={
+                    Set=function(_,v) box.Text=tostring(v) end,
+                    Get=function() return box.Text end,
+                }
                 if opts.Name then controlRegistry[opts.Name]=handle end
                 return handle
             end
@@ -670,26 +1039,39 @@ function ZetaAPI:CreateWindow(config)
                 opts=opts or {}
                 local desc=opts.Content or opts.Desc or opts.Description or ""
                 local row=Instance.new("Frame")
-                row.BackgroundColor3=P.Card; row.Size=UDim2.new(1,0,0,0); row.AutomaticSize=Enum.AutomaticSize.Y
-                row.BorderSizePixel=0; row.LayoutOrder=#section:GetChildren(); row.ZIndex=8; row.Parent=section
-                corner(row,12); pad(row,12,12,14,14); list(row,4)
+                row.BackgroundColor3=P.Card; row.Size=UDim2.new(1,0,0,0)
+                row.AutomaticSize=Enum.AutomaticSize.Y; row.BorderSizePixel=0
+                row.LayoutOrder=#section:GetChildren(); row.ZIndex=8
+                row.Parent=section; corner(row,12); pad(row,12,12,14,14); list(row,4)
+
                 if opts.Title and opts.Title~="" then
-                    local t=Instance.new("TextLabel"); t.BackgroundTransparency=1; t.Size=UDim2.new(1,0,0,16)
-                    t.Font=Enum.Font.GothamMedium; t.Text=opts.Title; t.TextColor3=P.Text; t.TextSize=13
-                    t.TextXAlignment=Enum.TextXAlignment.Left; t.ZIndex=9; t.Parent=row
+                    local t=Instance.new("TextLabel")
+                    t.BackgroundTransparency=1; t.Size=UDim2.new(1,0,0,16)
+                    t.Font=Enum.Font.GothamMedium; t.Text=opts.Title
+                    t.TextColor3=P.Text; t.TextSize=13
+                    t.TextXAlignment=Enum.TextXAlignment.Left
+                    t.ZIndex=9; t.Parent=row
+                    regTyping(t, opts.Title)
                 end
                 if desc~="" then
-                    local d=Instance.new("TextLabel"); d.BackgroundTransparency=1; d.Size=UDim2.new(1,0,0,0)
-                    d.AutomaticSize=Enum.AutomaticSize.Y; d.Font=Enum.Font.Gotham; d.Text=desc; d.TextColor3=P.TextDim
-                    d.TextSize=11; d.TextXAlignment=Enum.TextXAlignment.Left; d.TextWrapped=true; d.ZIndex=9; d.Parent=row
+                    local d=Instance.new("TextLabel")
+                    d.BackgroundTransparency=1; d.Size=UDim2.new(1,0,0,0)
+                    d.AutomaticSize=Enum.AutomaticSize.Y; d.Font=Enum.Font.Gotham
+                    d.Text=desc; d.TextColor3=P.TextDim; d.TextSize=11
+                    d.TextXAlignment=Enum.TextXAlignment.Left
+                    d.TextWrapped=true; d.ZIndex=9; d.Parent=row
                 end
             end
 
             function Sec:CreateLabel(opts)
                 opts=opts or {}
-                local t=Instance.new("TextLabel"); t.BackgroundTransparency=1; t.Size=UDim2.new(1,0,0,14)
-                t.Font=Enum.Font.GothamMedium; t.Text=opts.Name or opts.Text or ""; t.TextColor3=P.TextMute; t.TextSize=11
-                t.TextXAlignment=Enum.TextXAlignment.Left; t.LayoutOrder=#section:GetChildren(); t.ZIndex=8; t.Parent=section
+                local t=Instance.new("TextLabel")
+                t.BackgroundTransparency=1; t.Size=UDim2.new(1,0,0,14)
+                t.Font=Enum.Font.GothamMedium; t.Text=opts.Name or opts.Text or ""
+                t.TextColor3=P.TextMute; t.TextSize=11
+                t.TextXAlignment=Enum.TextXAlignment.Left
+                t.LayoutOrder=#section:GetChildren(); t.ZIndex=8; t.Parent=section
+                regTyping(t, opts.Name or opts.Text or "")
                 return t
             end
 
@@ -707,41 +1089,112 @@ function ZetaAPI:CreateWindow(config)
             tween(info.btn,{BackgroundTransparency=active and 0.35 or 1, BackgroundColor3=P.Card},0.14)
             tween(info.text,{TextColor3=active and P.Text or P.TextDim},0.14)
         end
+        stopTyping()
+        task.wait(0.03)
+        playTyping(tabs[name])
     end
 
     function WindowAPI:Notify(text, dur) Notify(text, dur) end
+
     function WindowAPI:SetName(n)
-        hubName=n; titleLbl.Text=subtitle~="" and (hubName.."  |  "..subtitle) or hubName; saveCfg("HubName", n)
+        hubName=n
+        titleLbl.Text = subtitle~="" and (hubName.."  |  "..subtitle) or hubName
+        saveCfg("HubName", n)
     end
-    function WindowAPI:SetBackground(id) saveCfg("Background", id and tostring(id) or "") end
+
+    -- FIX #4: SetIcon method
+    function WindowAPI:SetIcon(newId)
+        local id = tostring(newId):gsub("%D","")
+        if id ~= "" then
+            iconId = id
+            -- Update nav badge icons (that used text) - optional
+            for _, info in pairs(navButtons) do
+                local badge = info.badge
+                if badge then
+                    local child = badge:GetChildren()[1]
+                    if child and child:IsA("ImageLabel") then
+                        child.Image = "rbxassetid://"..id
+                    end
+                end
+            end
+            saveCfg("Icon", id)
+        end
+    end
+
+    -- FIX #1: SetBackground now applies visually
+    function WindowAPI:SetBackground(id)
+        applyBackground(id)
+        saveCfg("Background", id and tostring(id) or "")
+    end
+
     function WindowAPI:GetControl(name) return controlRegistry[name] end
     function WindowAPI:SetConfigSnapshot(fn) configSnapshotFn=fn end
     function WindowAPI:SetConfigApply(fn) configApplyFn=fn end
     function WindowAPI:HideUI() gui.Enabled=false end
     function WindowAPI:ShowUI() gui.Enabled=true end
     function WindowAPI:ToggleUI() gui.Enabled=not gui.Enabled end
-    function WindowAPI:Destroy() gui:Destroy(); notifGui:Destroy() end
+    function WindowAPI:Destroy()
+        gui:Destroy()
+        if notifGui then notifGui:Destroy() end
+    end
 
     UserInputService.InputBegan:Connect(function(input, gp)
         if gp then return end
         if input.KeyCode==Enum.KeyCode.F3 then WindowAPI:ToggleUI() end
     end)
 
+    -- ==========================================
+    -- CONFIG PAGE (FIX #10 - includes background options)
+    -- ==========================================
     function WindowAPI:BuildConfigPage()
-        local tab=self:CreateTab("Settings","⚙")
+        local tab=self:CreateTab("Settings") -- No emoji, uses first letter badge
         local secT=tab:CreateSection("Theme")
         local secM=tab:CreateSection("Menu")
+        local secB=tab:CreateSection("Background") -- NEW
         local secC=tab:CreateSection("Configs")
         local secA=tab:CreateSection("About")
 
         secT:CreateDropdown({
             Name="Theme", Options=THEME_ORDER, Default=currentThemeName,
-            Callback=function(v) ZetaAPI:SetTheme(v); Notify("Theme · "..v, 1.5) end,
+            Callback=function(v)
+                ZetaAPI:SetTheme(v)
+                Notify("Theme · "..v, 1.5)
+            end,
         })
+
         secM:CreateInput({
             Name="Hub Name", Default=hubName, Placeholder="Name...",
             Callback=function(t) if t~="" then WindowAPI:SetName(t) end end,
         })
+
+        -- Background options (FIX #10)
+        secB:CreateDropdown({
+            Name="Preset Background",
+            Options={"None", "Default (Cyberpunk)"},
+            Default="None",
+            Callback=function(v)
+                if v=="None" then
+                    WindowAPI:SetBackground(nil)
+                elseif v=="Default (Cyberpunk)" then
+                    WindowAPI:SetBackground("113007182018933")
+                end
+            end,
+        })
+        secB:CreateInput({
+            Name="Custom Background ID", Placeholder="rbxassetid number...",
+            Callback=function(t)
+                local id = tostring(t):gsub("%D","")
+                if id~="" then WindowAPI:SetBackground(id) end
+            end,
+        })
+        secB:CreateButton({
+            Name="Clear Background",
+            Callback=function()
+                WindowAPI:SetBackground(nil)
+                Notify("Background cleared", 1.5)
+            end,
+        })
+
         local nameIn=secC:CreateInput({ Name="Config Name", Default="default", Placeholder="my_config" })
         secC:CreateButton({
             Name="Save Config",
@@ -749,40 +1202,65 @@ function ZetaAPI:CreateWindow(config)
                 ensureFolder(); local name=nameIn:Get()
                 if not name or name=="" then Notify("Enter a name",2) return end
                 local data={}
-                if configSnapshotFn then local ok,snap=pcall(configSnapshotFn); if ok and type(snap)=="table" then data=snap end end
+                if configSnapshotFn then
+                    local ok,snap=pcall(configSnapshotFn)
+                    if ok and type(snap)=="table" then data=snap end
+                end
                 data._theme=currentThemeName; data._hubName=hubName
-                if saveJson(CONFIGS_FOLDER.."/"..name..".json", data) then Notify("Saved · "..name,2) else Notify("Save failed",2) end
+                if saveJson(CONFIGS_FOLDER.."/"..name..".json", data) then
+                    Notify("Saved · "..name, 2)
+                else
+                    Notify("Save failed", 2)
+                end
             end,
         })
         secC:CreateButton({
             Name="Load Config",
             Callback=function()
-                local name=nameIn:Get(); if not name or name=="" then return end
+                local name=nameIn:Get()
+                if not name or name=="" then return end
                 local data=loadJson(CONFIGS_FOLDER.."/"..name..".json")
-                if not data then Notify("Not found",2) return end
+                if not data then Notify("Not found", 2) return end
                 if data._theme then ZetaAPI:SetTheme(data._theme) end
                 if data._hubName then WindowAPI:SetName(data._hubName) end
                 if configApplyFn then pcall(configApplyFn, data) end
-                Notify("Loaded · "..name,2)
+                Notify("Loaded · "..name, 2)
             end,
         })
         secC:CreateButton({
             Name="Delete Config",
             Callback=function()
-                local name=nameIn:Get(); if not name or name=="" then return end
+                local name=nameIn:Get()
+                if not name or name=="" then return end
                 local path=CONFIGS_FOLDER.."/"..name..".json"
-                if HAS_FS and isfile(path) and type(delfile)=="function" then pcall(delfile,path); Notify("Deleted · "..name,2) end
+                if HAS_FS and isfile(path) and type(delfile)=="function" then
+                    pcall(delfile, path)
+                    Notify("Deleted · "..name, 2)
+                end
             end,
         })
+
         secA:CreateParagraph({
-            Title="ZetaEasy V11",
-            Content="WindUI-inspired design · Themes · Local configs · F3 toggle\nThemes: "..table.concat(THEME_ORDER,", "),
+            Title="ZetaEasy V12",
+            Content="WindUI-inspired · Fixed backgrounds · Sounds · Typing · Confirm modal · Drag bar · F3 toggle\nThemes: "..table.concat(THEME_ORDER,", "),
         })
     end
 
     if showSettings then WindowAPI:BuildConfigPage() end
-    local savedName=loadCfg("HubName")
-    if savedName and savedName~="" then WindowAPI:SetName(savedName) end
+
+    -- ==========================================
+    -- LOAD SAVED STATE (FIX #12)
+    -- ==========================================
+    local savedName = loadCfg("HubName")
+    if savedName and savedName~="" then
+        hubName = savedName
+        titleLbl.Text = subtitle~="" and (hubName.."  |  "..subtitle) or hubName
+    end
+    local savedBg = loadCfg("Background")
+    if savedBg and tostring(savedBg)~="" then
+        applyBackground(savedBg)
+    end
+
     task.defer(function() Notify("Loaded · "..currentThemeName, 2.2) end)
     return WindowAPI
 end
