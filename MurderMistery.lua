@@ -92,7 +92,6 @@ function F.trackGui(g)
     return g
 end
 
-
 local success, API = pcall(function()
     return loadstring(game:HttpGet("https://raw.githubusercontent.com/overthcode2011-stack/HHB/refs/heads/main/API"))()
 end)
@@ -111,7 +110,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
--- Touch devices (phones/tablets). KeyboardEnabled alone is unreliable on some Android builds.
+
 local isMobile = UserInputService.TouchEnabled
     and (not UserInputService.KeyboardEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 API.Config.SupportedGames = {142823291}
@@ -168,7 +167,7 @@ function F.getCurrentTheme()
         local ok, t = pcall(function() return API:GetTheme() end)
         if ok and t then return t end
     end
-    return "Green"
+    return "Blue"
 end
 
 function F.setTheme(name)
@@ -457,7 +456,7 @@ function F.tryDodgeKnife(p1, p2)
 end
 
 function F.setupKnifeDodgeHook()
-    -- Path A: WeaponService.GunFired (beam / throw path used on some maps)
+    
     pcall(function()
         local cs = ReplicatedStorage:FindFirstChild("ClientServices")
         local ws = cs and cs:FindFirstChild("WeaponService")
@@ -475,7 +474,7 @@ function F.setupKnifeDodgeHook()
         end
     end)
 
-    -- Path B: watch workspace for thrown knife projectiles (often Attachment / BasePart named *Knife*)
+    
     F.trackConn("knife_dodge_ws", workspace.ChildAdded:Connect(function(obj)
         if not MiscSettings.KnifeDodge then return end
         local n = (obj.Name or ""):lower()
@@ -786,7 +785,6 @@ function F.setupWeaponServiceAimHook()
             end
         end
     end
-
 
     wrapAimMethod("GetMouseTargetCFrame")
     S.weaponServiceHooked = true
@@ -1349,7 +1347,7 @@ function F.getWallbangOrigin(targetChar, targetPart)
     else
         dir = dir.Unit
     end
-    -- Very close to target so server ray is basically point-blank past walls
+    
     return CFrame.new(pos - dir * 0.85 + Vector3.new(0, 0.2, 0), pos)
 end
 
@@ -1419,7 +1417,7 @@ function F.happyhubShoot(originCF, targetCF, gun)
     gun = gun or F.findGunEquipped() or F.ensureGunReady(true)
     if not gun or gun.Parent ~= char then return false end
     if not targetCF then return false end
-    -- Prefer caller origin (wallbang) over real gun attachment
+    
     local origin = originCF
     if typeof(origin) ~= "CFrame" then
         origin = F.getGunRaycastOriginCF()
@@ -1428,7 +1426,6 @@ function F.happyhubShoot(originCF, targetCF, gun)
     return ok and true or false
 end
 
--- Fast path: gun already in character (for Auto Fire / Silent Aim)
 function F.happyhubFireAtFast(targetPlr, targetPart)
     if not targetPlr or not targetPlr.Character then return false end
     local char = LocalPlayer.Character
@@ -1487,11 +1484,11 @@ function F.happyhubInstakill(targetPlr, allowDuringFarm)
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
     local pos = targetPart.Position
 
-    -- Force WeaponService aim hard
+    
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.45)
 
-    -- Temporarily move GunRaycastAttachment next to the target (helps client paths)
+    
     local hrp = char:FindFirstChild("HumanoidRootPart")
     local att = hrp and hrp:FindFirstChild("GunRaycastAttachment")
     local oldAttCF = nil
@@ -1511,11 +1508,11 @@ function F.happyhubInstakill(targetPlr, allowDuringFarm)
     local dir = (pos - from)
     if dir.Magnitude < 0.1 then dir = Vector3.new(0, 0, -1) else dir = dir.Unit end
 
-    -- Multiple wallbang origins: point-blank + slight offsets
+    
     local origins = {
         CFrame.new(pos - dir * 0.7 + Vector3.new(0, 0.15, 0), pos),
         CFrame.new(pos - dir * 1.2 + Vector3.new(0, 0.25, 0), pos),
-        CFrame.new(pos + Vector3.new(0, 0.5, 0), pos), -- above head
+        CFrame.new(pos + Vector3.new(0, 0.5, 0), pos), 
         F.getWallbangOrigin(targetPlr.Character, targetPart),
     }
 
@@ -1527,10 +1524,10 @@ function F.happyhubInstakill(targetPlr, allowDuringFarm)
         end
     end
 
-    -- Also Activate for vanilla path (forceAim already set)
+    
     pcall(function() gun:Activate() end)
 
-    -- Restore attachment
+    
     if att and oldAttCF then
         pcall(function() att.CFrame = oldAttCF end)
     end
@@ -1558,8 +1555,8 @@ function F.autoKillShot(targetPlr)
 end
 
 function F.mobileForceShoot()
-    -- Mobile GunClient ignores Tool.Activated (uses TouchTapInWorld only).
-    -- Always shoot via direct FireServer + forceAim.
+    
+    
     local murderer = F.getMurderer()
     if not murderer or not murderer.Character then
         F.notify("No murderer", 1.5)
@@ -1967,7 +1964,6 @@ pcall(function()
     S.getNamecall = getnamecallmethod
 end)
 
-
 function F.silentAimFirePC(murderer, targetPart)
     if not murderer or not targetPart then return false end
     local char = LocalPlayer.Character
@@ -2009,7 +2005,6 @@ function F.silentAimFirePC(murderer, targetPart)
     return true
 end
 
-
 function F.silentAimFireMobile(murderer, targetPart)
     if not murderer or not targetPart then return false end
     return F.happyhubFireAtFast(murderer, targetPart)
@@ -2029,7 +2024,6 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
     local targetPart = F.getMM2TargetPart(murderer.Character)
     if not targetPart then return end
 
-
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.5)
@@ -2042,7 +2036,6 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
         end
     end))
 end))
-
 
 F.dropConn("silent_forceaim")
 F.trackConn("silent_forceaim", RunService.RenderStepped:Connect(function()
@@ -2128,7 +2121,7 @@ function F.bringGunToPlayer()
     local hrp = F.getHRP()
     if not hrp then return false, "no hrp" end
 
-    -- Local only — never touch TeleportToPart for gun (causes type spam)
+    
     local moved = false
     local ok = pcall(function()
         if gun:IsA("Model") then
@@ -3658,13 +3651,13 @@ miscTab      = window:CreateTab("Misc", ICONS.Misc)
 
 window:CreateImageCard(homeTab, {
     Image = "rbxthumb://type=Asset&id=" .. game.PlaceId .. "&w=420&h=420",
-    Title = "Murder mistery 2",
+    Title = "Murder Mystery 2",
     Subtitle = "by Nikilis",
-    Description = "Murder Mistery · replicatedman · Open Source project",
+    Description = "Murder Mystery · replicatedman · Open Source project",
     Height = 150,
     ImageWidth = 130,
     OnClick = function()
-        API:Notify("Actual game", 2)
+        API:Notify("Current game", 2)
     end,
 })
 
@@ -4219,7 +4212,7 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
         end)
         F.trackConn("autofire", RunService.Heartbeat:Connect(function()
             if not AimbotSettings.AutoFire then return end
-            -- Role combat locked while farm is still collecting
+            
             if F.shouldWaitForCoins() then return end
 
             local gun = F.findGunEquipped()
@@ -4232,7 +4225,7 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
                 return
             end
 
-            local murderer = F.getMurderer() -- fresh scan, not only cache
+            local murderer = F.getMurderer() 
             if not murderer or not murderer.Character then return end
             local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
             if not hum or hum.Health <= 0 then return end
@@ -4270,7 +4263,7 @@ UI.wallBulletsRef = window:CreateToggle(aimbotTab, "Wall Bullets", false, functi
         local lastEquipTry = 0
         F.trackConn("wallbullets", RunService.Heartbeat:Connect(function()
             if not AimbotSettings.WallBullets then return end
-            -- Role combat locked while farm is still collecting
+            
             if F.shouldWaitForCoins() then return end
 
             local hasGun = F.findGunEquipped() or F.findGunInBackpack()
@@ -4297,7 +4290,7 @@ UI.wallBulletsRef = window:CreateToggle(aimbotTab, "Wall Bullets", false, functi
             if now - lastShot < 0.11 then return end
             lastShot = now
 
-            -- Wallbang origin → bullets through walls → insta Murderer
+            
             F.happyhubInstakill(murderer)
         end))
         F.notify("Wall Bullets ON", 1.5)
@@ -4339,7 +4332,7 @@ function F.findKnifeRemotes()
                 return ev
             end
         end
-        -- deep search by name fragment
+        
         for _, d in ipairs(events:GetDescendants()) do
             if d:IsA("RemoteEvent") or d:IsA("BindableEvent") then
                 local n = d.Name:lower()
@@ -4364,8 +4357,6 @@ function F.findKnifeRemotes()
     }
 end
 
--- Knife remotes on this map are picky: NEVER spam Instance as arg1.
--- Legitimate client mostly does FireServer() / FireServer(true) after Activate.
 function F.safeKnifeFire(remote, mode)
     if not remote then return false end
     local ok = false
@@ -4385,7 +4376,7 @@ function F.safeKnifeFire(remote, mode)
             if pcall(function() remote:FireServer(mode) end) then ok = true end
             if pcall(function() remote:FireServer(mode.Position) end) then ok = true end
         end
-        -- NEVER FireServer(Instance) — causes "expects a string, but Instance was passed"
+        
     elseif remote:IsA("BindableEvent") then
         pcall(function() remote:Fire() end)
         ok = true
@@ -4409,7 +4400,7 @@ function F.serverKillAllTick(rangeLimit)
         if not knife then return false end
     end
 
-    -- Stab path only (no throw): Activate + empty FireServer
+    
     pcall(function() knife:Activate() end)
     F.safeKnifeFire(stabEv, "empty")
     F.safeKnifeFire(stabEv, "true")
@@ -4436,7 +4427,7 @@ function F.serverKillAllTick(rangeLimit)
                 end
 
                 if inRange then
-                    -- Touch simulation only (no bad remote args)
+                    
                     if canTouch and handle then
                         for _, part in ipairs({hrp, head, torso}) do
                             if part then
@@ -4454,7 +4445,6 @@ function F.serverKillAllTick(rangeLimit)
     return true
 end
 
--- Throw knife toward a world position (safe signatures only)
 function F.throwKnifeAt(worldPos)
     if typeof(worldPos) ~= "Vector3" then return false end
     local k = F.findKnifeRemotes()
@@ -4471,7 +4461,7 @@ function F.throwKnifeAt(worldPos)
     local myHRP = F.getHRP()
     if not myHRP then return false end
 
-    -- Face the target so Activate() throw uses correct look vector
+    
     pcall(function()
         myHRP.CFrame = CFrame.lookAt(myHRP.Position, Vector3.new(worldPos.X, myHRP.Position.Y, worldPos.Z))
     end)
@@ -4482,7 +4472,7 @@ function F.throwKnifeAt(worldPos)
         F.safeKnifeFire(k.throw, "empty")
     end
 
-    -- MM2 often throws on Activate when target is far; only Activate, no Instance args
+    
     pcall(function() k.tool:Activate() end)
     F.safeKnifeFire(k.stab, "empty")
     return true
@@ -5087,7 +5077,6 @@ F.registerControl(MiscSettings, "KnifeDodge", UI.knifeDodgeRef)
 
 F.setupKnifeDodgeHook()
 
-
 function F.toggleESPAll()
     local anyOn = VisualSettings.MM2ESP or VisualSettings.NameTags or VisualSettings.GunESP or VisualSettings.Beam
     local newState = not anyOn
@@ -5133,8 +5122,8 @@ function F.setupMobileButtons()
     if not isMobile then return end
     if not window then return end
 
-    -- 100% API mobile buttons (max 3).
-    -- Feature = exact CreateToggle / CreateButton label so GetControl syncs state.
+    
+    
     pcall(function()
         if type(window.ClearMobileButtons) == "function" then
             window:ClearMobileButtons()
@@ -5142,14 +5131,14 @@ function F.setupMobileButtons()
     end)
 
     if type(window.AddMobileButton) ~= "function" then
-        F.notify("API sin AddMobileButton", 3)
+        F.notify("API missing AddMobileButton", 3)
         return
     end
 
-    -- 1) SHOOT → not a toggle, action only
+    
     pcall(function()
         window:AddMobileButton({
-            Feature = "Shoot Murderer", -- if a button control exists
+            Feature = "Shoot Murderer", 
             OnClick = function()
                 task.spawn(F.mobileForceShoot)
             end,
@@ -5157,7 +5146,7 @@ function F.setupMobileButtons()
         })
     end)
 
-    -- 2) Auto Fire (syncs with Combat → Auto Fire toggle)
+    
     pcall(function()
         window:AddMobileButton({
             Feature = "Auto Fire",
@@ -5165,7 +5154,7 @@ function F.setupMobileButtons()
         })
     end)
 
-    -- 3) Silent Aim OR Roles ESP (pick Silent Aim for combat phones)
+    
     pcall(function()
         window:AddMobileButton({
             Feature = "Silent Aim",
@@ -5178,21 +5167,6 @@ end
 
 F.setupMobileButtons()
 F.startMobileFlyDrag()
-
-F.trackConn("hotkeys", UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
-    if isMobile then return end
-    if UserInputService:GetFocusedTextBox() then return end
-    if input.KeyCode == Enum.KeyCode.T then
-        if UI.mm2LockRef then UI.mm2LockRef.SetState(not UI.mm2LockRef.GetState()) end
-    elseif input.KeyCode == Enum.KeyCode.O then
-        if UI.mm2ESPToggleRef then UI.mm2ESPToggleRef.SetState(not UI.mm2ESPToggleRef.GetState()) end
-    elseif input.KeyCode == Enum.KeyCode.B then
-        if UI.autoFireRef then UI.autoFireRef.SetState(not UI.autoFireRef.GetState()) end
-    elseif input.KeyCode == Enum.KeyCode.V then
-        task.spawn(F.mobileForceShoot)
-    end
-end))
 
 function F.snapshotSettings()
     return {
@@ -5263,7 +5237,7 @@ function F.applyConfig(data)
     if not data then return end
     if data.Aimbot then
         for k, v in pairs(data.Aimbot) do AimbotSettings[k] = v end
-        -- legacy config key
+        
         if data.Aimbot.AutoKillMurderer ~= nil and data.Aimbot.WallBullets == nil then
             AimbotSettings.WallBullets = data.Aimbot.AutoKillMurderer
         end
@@ -5332,6 +5306,6 @@ task.delay(2, function()
     end
 end)
 
-F.notify("Hello again "..LocalPlayer.DisplayName, 3)
+F.notify("Welcome back "..LocalPlayer.DisplayName, 3)
 end
 F.buildUI()
