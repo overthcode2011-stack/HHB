@@ -368,7 +368,10 @@ local function isUIUsable()
     if not mainFrame then return false end
     if not mainFrame.Parent then return false end
     if not mainFrame.Visible then return false end
-    if currentWindow and (currentWindow.Minimized or not currentWindow.IsVisible) then return false end
+    if currentWindow then
+        if currentWindow.Minimized then return false end
+        if not currentWindow.IsVisible then return false end
+    end
     return true
 end
 
@@ -509,9 +512,8 @@ local function applyTheme()
         if bgId and bgId ~= "" then
             reg.bgImage.Image = bgId
             reg.bgImage.Visible = true
-            if reg.mainFrame then
-                reg.bgImage.ImageTransparency = reg.mainFrame.BackgroundTransparency or 0.15
-            end
+            reg.bgImage.BackgroundTransparency = 1
+            reg.bgImage.ImageTransparency = 0.45
         else
             reg.bgImage.Visible = false
         end
@@ -991,7 +993,7 @@ function API:CreateWindow(title, subtitle)
     BgImage.ScaleType = Enum.ScaleType.Crop
     BgImage.ZIndex = 0
     BgImage.Visible = false
-    BgImage.ImageTransparency = mainFrame.BackgroundTransparency
+    BgImage.ImageTransparency = 0.45
     BgImage.Parent = mainFrame
     makeCorner(BgImage, 6)
     reg.bgImage = BgImage
@@ -1587,21 +1589,25 @@ function API:CreateWindow(title, subtitle)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             local mousePos = input.Position
-            local clickedInsideAny = false
-            for _, obj in ipairs(screenGui:GetDescendants()) do
-                if obj.Name == "HHDropdownList" and obj.Visible then
-                    local abs = obj.AbsolutePosition
-                    local size = obj.AbsoluteSize
-                    if mousePos.X >= abs.X and mousePos.X <= abs.X + size.X
-                    and mousePos.Y >= abs.Y and mousePos.Y <= abs.Y + size.Y then
-                        clickedInsideAny = true
-                        break
+            task.delay(0.12, function()
+                if not mainFrame or not mainFrame.Parent then return end
+                local inside = false
+                for _, obj in ipairs(mainFrame:GetDescendants()) do
+                    if obj.Name == "HHDropdownList" and obj.Visible then
+                        local abs = obj.AbsolutePosition
+                        local size = obj.AbsoluteSize
+                        if size.Y > 4
+                        and mousePos.X >= abs.X and mousePos.X <= abs.X + size.X
+                        and mousePos.Y >= abs.Y and mousePos.Y <= abs.Y + size.Y then
+                            inside = true
+                            break
+                        end
                     end
                 end
-            end
-            if not clickedInsideAny then
-                closeAllDropdowns()
-            end
+                if not inside then
+                    closeAllDropdowns()
+                end
+            end)
         end
     end)
 
@@ -1911,15 +1917,71 @@ function API:CreateWindow(title, subtitle)
         end
     end))
 
+    local savedSize = isMobile and UDim2.new(0.6, 0, 0.8, 0) or UDim2.new(0, 700, 0, 450)
+    local minHeight = isMobile and 46 or 56
     local lastMinimizeAt = 0
+    local minimizeBusy = false
+
     MinimizeButton.MouseButton1Click:Connect(function()
         local now = os.clock()
-        if now - lastMinimizeAt < 0.25 then return end
+        if now - lastMinimizeAt < 0.4 then return end
+        if minimizeBusy then return end
         lastMinimizeAt = now
-        if window.IsVisible then
-            hideUI()
+        minimizeBusy = true
+
+        closeAllDropdowns()
+        window.Minimized = not window.Minimized
+        MinimizeIcon.Image = window.Minimized and EXPAND_ICON or MIN_ICON
+
+        if window.Minimized then
+            if mainFrame.AbsoluteSize.Y > minHeight + 20 then
+                savedSize = mainFrame.Size
+            end
+            window.IsVisible = true
+            mainFrame.Visible = true
+            mainFrame.ClipsDescendants = true
+            if tabContainer then tabContainer.Visible = false end
+            if contentArea then contentArea.Visible = false end
+            if playerCard then playerCard.Visible = false end
+            if DragBar then DragBar.Visible = false end
+            if reg.bgImage then reg.bgImage.Visible = false end
+
+            local tw = TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Size = UDim2.new(mainFrame.Size.X.Scale, mainFrame.Size.X.Offset, 0, minHeight)
+            })
+            tw:Play()
+            tw.Completed:Connect(function()
+                minimizeBusy = false
+            end)
         else
-            showUI()
+            mainFrame.ClipsDescendants = false
+            local target = savedSize or (isMobile and UDim2.new(0.6, 0, 0.8, 0) or UDim2.new(0, 700, 0, 450))
+            local tw = TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Size = target
+            })
+            tw:Play()
+            tw.Completed:Connect(function()
+                if window.Minimized then
+                    minimizeBusy = false
+                    return
+                end
+                if tabContainer then tabContainer.Visible = true end
+                if contentArea then contentArea.Visible = true end
+                if playerCard then playerCard.Visible = true end
+                if DragBar then DragBar.Visible = true end
+                if reg.bgImage then
+                    local bgId = THEME_BACKGROUNDS[currentThemeName]
+                    if bgId and bgId ~= "" then
+                        reg.bgImage.Image = bgId
+                        reg.bgImage.BackgroundTransparency = 1
+                        reg.bgImage.ImageTransparency = 0.45
+                        reg.bgImage.Visible = true
+                    end
+                end
+                window.IsVisible = true
+                applyTheme()
+                minimizeBusy = false
+            end)
         end
     end)
 
@@ -2747,21 +2809,20 @@ function API:CreateWindow(title, subtitle)
         local ITEM_PAD = 4
         local listHeight = math.min(#options * (ITEM_HEIGHT + ITEM_PAD) + 10, MAX_HEIGHT)
 
+        -- Parent to mainFrame so ClipsDescendants on tabs does not hide the list
         local list = Instance.new("ScrollingFrame")
         list.Name = "HHDropdownList"
-        list.AnchorPoint = Vector2.new(0, 0)
-        list.Position = UDim2.new(0, 0, 1, 5)
-        list.Size = UDim2.new(1, 0, 0, 0)
         list.BackgroundColor3 = Colors.Panel
-        list.BackgroundTransparency = 1
+        list.BackgroundTransparency = 0.05
         list.BorderSizePixel = 0
         list.Visible = false
-        list.ZIndex = 500
+        list.ZIndex = 200
         list.ClipsDescendants = true
         list.ScrollBarThickness = 3
         list.ScrollBarImageColor3 = Colors.Accent
         list.CanvasSize = UDim2.new(0, 0, 0, #options * (ITEM_HEIGHT + ITEM_PAD) + 10)
-        list.Parent = b
+        list.Size = UDim2.new(0, 120, 0, 0)
+        list.Parent = mainFrame
         makeCorner(list, 4)
 
         local listPad = Instance.new("UIPadding")
@@ -2772,6 +2833,7 @@ function API:CreateWindow(title, subtitle)
         local sel = default or options[1] or ""
         local isOpen = false
         local closeToken = 0
+        local ignoreCloseUntil = 0
 
         local function closeDropdown()
             if not isOpen then return end
@@ -2779,12 +2841,12 @@ function API:CreateWindow(title, subtitle)
             closeToken = closeToken + 1
             local myToken = closeToken
             if not list or not list.Parent then return end
-            TweenService:Create(list, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-                Size = UDim2.new(1, 0, 0, 0),
+            TweenService:Create(list, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                Size = UDim2.new(0, list.AbsoluteSize.X > 0 and list.AbsoluteSize.X or 120, 0, 0),
                 BackgroundTransparency = 1,
             }):Play()
-            TweenService:Create(arrowIcon, TweenInfo.new(0.2), {Rotation = 0}):Play()
-            task.delay(0.2, function()
+            TweenService:Create(arrowIcon, TweenInfo.new(0.15), {Rotation = 0}):Play()
+            task.delay(0.16, function()
                 if not isOpen and closeToken == myToken and list and list.Parent then
                     list.Visible = false
                 end
@@ -2815,7 +2877,7 @@ function API:CreateWindow(title, subtitle)
             ob.TextSize = 14
             ob.Text = opt
             ob.AutoButtonColor = false
-            ob.ZIndex = 501
+            ob.ZIndex = 201
             ob.Parent = list
             makeCorner(ob, 3)
             styleOptionButton(ob, opt)
@@ -2857,25 +2919,53 @@ function API:CreateWindow(title, subtitle)
             TweenService:Create(b, TweenInfo.new(0.15), {BackgroundColor3 = Colors.Panel}):Play()
         end)
 
-        b.MouseButton1Click:Connect(function()
-            if not list or not list.Parent then return end
-            if isOpen then
-                closeAllDropdowns()
-                return
-            end
-            closeAllDropdowns()
-            if not isUIUsable() then return end
+        local function openList()
+            if isOpen then return end
+            if not mainFrame or not mainFrame.Visible then return end
 
+            closeAllDropdowns()
             isOpen = true
             closeToken = closeToken + 1
-            list.Size = UDim2.new(1, 0, 0, 0)
+            ignoreCloseUntil = os.clock() + 0.2
+
+            local btnAbs = b.AbsolutePosition
+            local btnSize = b.AbsoluteSize
+            local winAbs = mainFrame.AbsolutePosition
+            local winSize = mainFrame.AbsoluteSize
+
+            local listW = math.max(btnSize.X, 110)
+            local lx = btnAbs.X - winAbs.X
+            local ly = btnAbs.Y - winAbs.Y + btnSize.Y + 4
+
+            if lx + listW > winSize.X - 8 then
+                lx = math.max(8, winSize.X - listW - 8)
+            end
+            if ly + listHeight > winSize.Y - 8 then
+                ly = btnAbs.Y - winAbs.Y - listHeight - 4
+            end
+            if ly < 8 then ly = 8 end
+            if lx < 8 then lx = 8 end
+
+            list.Position = UDim2.new(0, lx, 0, ly)
+            list.Size = UDim2.new(0, listW, 0, 0)
             list.BackgroundTransparency = 1
+            list.BackgroundColor3 = Colors.Panel
             list.Visible = true
-            TweenService:Create(list, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                Size = UDim2.new(1, 0, 0, listHeight),
+            list.ZIndex = 200
+
+            TweenService:Create(list, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Size = UDim2.new(0, listW, 0, listHeight),
                 BackgroundTransparency = 0.05,
             }):Play()
-            TweenService:Create(arrowIcon, TweenInfo.new(0.25), {Rotation = 180}):Play()
+            TweenService:Create(arrowIcon, TweenInfo.new(0.2), {Rotation = 180}):Play()
+        end
+
+        b.MouseButton1Click:Connect(function()
+            if isOpen then
+                closeDropdown()
+            else
+                openList()
+            end
         end)
 
         addElement(tab, c)
@@ -2908,9 +2998,6 @@ function API:CreateWindow(title, subtitle)
                 end
                 for _, d in ipairs(reg.dropdowns) do
                     if d[1] == b then d[3] = optionButtons end
-                end
-                if list.Visible then
-                    list.Size = UDim2.new(1, 0, 0, listHeight)
                 end
             end,
         }
