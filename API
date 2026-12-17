@@ -1,4 +1,9 @@
 --[ replicatedscripts API | Open Sourced temporaly | https://overthcode2011-stack.github.io/replicatedscripts/happyhub.net/ | v11.8.2 ]
+--[[
+    Happy Hub API v11.8
+    Themes+Backgrounds: Purple=Waguri 114673329633211, Dark=Akira 93445984956745
+    Backgrounds are image-only (no recolor), same transparency as MainFrame.
+]]
 local API = {}
 API.__index = API
 
@@ -1906,52 +1911,51 @@ function API:CreateWindow(title, subtitle)
     local savedSize = isMobile and UDim2.new(0.6, 0, 0.8, 0) or UDim2.new(0, 700, 0, 450)
     local minHeight = isMobile and 46 or 56
     local lastMinimizeAt = 0
-
-    local function fadeBody(targets, toHidden, duration)
-        duration = duration or 0.18
-        for _, obj in ipairs(targets) do
-            if obj then
-                if toHidden then
-                    pcall(function()
-                        if obj:IsA("ScrollingFrame") or obj:IsA("Frame") or obj:IsA("TextButton") then
-                            TweenService:Create(obj, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                                BackgroundTransparency = 1
-                            }):Play()
-                        end
-                    end)
-                    for _, d in ipairs(obj:GetDescendants()) do
-                        if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
-                            TweenService:Create(d, TweenInfo.new(duration), {TextTransparency = 1}):Play()
-                        elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then
-                            TweenService:Create(d, TweenInfo.new(duration), {ImageTransparency = 1}):Play()
-                        elseif d:IsA("UIStroke") then
-                            TweenService:Create(d, TweenInfo.new(duration), {Transparency = 1}):Play()
-                        elseif d:IsA("Frame") or d:IsA("ScrollingFrame") then
-                            TweenService:Create(d, TweenInfo.new(duration), {BackgroundTransparency = 1}):Play()
-                        end
-                    end
-                end
-            end
-        end
-    end
+    local minimizeBusy = false
 
     MinimizeButton.MouseButton1Click:Connect(function()
         local now = os.clock()
-        if now - lastMinimizeAt < 0.4 then return end
+        if now - lastMinimizeAt < 0.45 then return end
+        if minimizeBusy then return end
         lastMinimizeAt = now
+        minimizeBusy = true
 
         closeAllDropdowns()
         window.Minimized = not window.Minimized
         MinimizeIcon.Image = window.Minimized and EXPAND_ICON or MIN_ICON
 
-        local body = { tabContainer, contentArea, playerCard, DragBar, reg.bgImage }
-
         if window.Minimized then
             if mainFrame.AbsoluteSize.Y > minHeight + 20 then
                 savedSize = mainFrame.Size
             end
-            fadeBody(body, true, 0.16)
-            task.delay(0.16, function()
+
+            -- Soft fade: only hide body, never mutate child transparencies
+            -- (mutating Text/ImageTransparency breaks theme restore / looks black)
+            local fadeTargets = { contentArea, tabContainer, playerCard, DragBar }
+            for _, obj in ipairs(fadeTargets) do
+                if obj then
+                    pcall(function()
+                        TweenService:Create(obj, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                            BackgroundTransparency = 1
+                        }):Play()
+                    end)
+                end
+            end
+            if reg.bgImage then
+                pcall(function()
+                    TweenService:Create(reg.bgImage, TweenInfo.new(0.14), {
+                        ImageTransparency = 1
+                    }):Play()
+                end)
+            end
+
+            mainFrame.ClipsDescendants = true
+            local sizeTw = TweenService:Create(mainFrame, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Size = UDim2.new(mainFrame.Size.X.Scale, mainFrame.Size.X.Offset, 0, minHeight)
+            })
+            sizeTw:Play()
+
+            task.delay(0.15, function()
                 if not window.Minimized then return end
                 setVis(tabContainer, false)
                 setVis(contentArea, false)
@@ -1959,28 +1963,61 @@ function API:CreateWindow(title, subtitle)
                 setVis(DragBar, false)
                 if reg.bgImage then reg.bgImage.Visible = false end
             end)
-            mainFrame.ClipsDescendants = true
-            TweenService:Create(mainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-                Size = UDim2.new(mainFrame.Size.X.Scale, mainFrame.Size.X.Offset, 0, minHeight)
-            }):Play()
+
+            sizeTw.Completed:Connect(function()
+                minimizeBusy = false
+            end)
         else
             mainFrame.ClipsDescendants = false
             local target = savedSize
                 or (isMobile and UDim2.new(0.6, 0, 0.8, 0) or UDim2.new(0, 700, 0, 450))
-            local tw = TweenService:Create(mainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+
+            setVis(tabContainer, true)
+            setVis(contentArea, true)
+            setVis(playerCard, true)
+            setVis(DragBar, true)
+
+            -- Restore container transparencies before expand animation
+            if tabContainer then
+                tabContainer.BackgroundTransparency = 0.2
+                tabContainer.BackgroundColor3 = Colors.Panel
+            end
+            if contentArea then
+                contentArea.BackgroundTransparency = 0.4
+                contentArea.BackgroundColor3 = Colors.Background
+            end
+            if playerCard then
+                playerCard.BackgroundTransparency = 0.15
+                playerCard.BackgroundColor3 = Colors.Panel
+            end
+            if DragBar then
+                DragBar.BackgroundTransparency = 0.3
+            end
+            if reg.bgImage then
+                local bgId = THEME_BACKGROUNDS[currentThemeName]
+                if bgId and bgId ~= "" then
+                    reg.bgImage.Image = bgId
+                    reg.bgImage.Visible = true
+                    reg.bgImage.ImageTransparency = mainFrame.BackgroundTransparency or 0.15
+                else
+                    reg.bgImage.Visible = false
+                end
+            end
+
+            local tw = TweenService:Create(mainFrame, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
                 Size = target
             })
             tw:Play()
             tw.Completed:Connect(function()
-                if window.Minimized then return end
+                if window.Minimized then
+                    minimizeBusy = false
+                    return
+                end
                 if mainFrame.AbsoluteSize.Y <= minHeight + 10 then
                     mainFrame.Size = target
                 end
-                setVis(tabContainer, true)
-                setVis(contentArea, true)
-                setVis(playerCard, true)
-                setVis(DragBar, true)
                 applyTheme()
+                minimizeBusy = false
             end)
         end
     end)
@@ -2138,7 +2175,7 @@ function API:CreateWindow(title, subtitle)
     local function addElement(tab, el)
         el.Position = UDim2.new(0, 20, 0, tab.YOffset)
         el.Parent = tab.Content
-        tab.YOffset += el.Size.Y.Offset + 10
+        tab.YOffset = tab.YOffset + el.Size.Y.Offset + 10
         tab.Content.CanvasSize = UDim2.new(0, 0, 0, tab.YOffset + 30)
         table.insert(tab.Elements, el)
         return el
@@ -2832,7 +2869,7 @@ function API:CreateWindow(title, subtitle)
         local function closeDropdown()
             if not isOpen then return end
             isOpen = false
-            closeToken += 1
+            closeToken = closeToken + 1
             local myToken = closeToken
             if not list or not list.Parent then return end
             TweenService:Create(list, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
@@ -2923,7 +2960,7 @@ function API:CreateWindow(title, subtitle)
             if not isUIUsable() then return end
 
             isOpen = true
-            closeToken += 1
+            closeToken = closeToken + 1
             list.Size = UDim2.new(1, 0, 0, 0)
             list.BackgroundTransparency = 1
             list.Visible = true
@@ -2982,3 +3019,4 @@ end
 
 _G.HappyHubAPI = API
 return API
+
