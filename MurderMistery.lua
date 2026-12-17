@@ -359,6 +359,8 @@ local S = {
     fadeReceivedAt = 0,
     roundStartedAt = 0,
     rerolling = false,
+    farmPausedUntilNextRound = false,
+    farmDeathConn = nil,
 }
 
 local UI = {}
@@ -2954,6 +2956,33 @@ function F.stopFarmBodyMovers()
     end
 end
 
+function F.pauseFarmUntilNextRound(reason)
+    if not FarmSettings.AutoFarm then return end
+    S.farmPausedUntilNextRound = true
+    F.stopCoinCollector()
+    if S.coinStatusSetter then
+        S.coinStatusSetter(reason or "Dead · waiting next round")
+    end
+end
+
+function F.bindFarmDeathWatch(char)
+    char = char or LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 3)
+    if not hum then return end
+    if S.farmDeathConn then
+        pcall(function() S.farmDeathConn:Disconnect() end)
+        S.farmDeathConn = nil
+    end
+    S.farmDeathConn = F.trackConn("farm_death", hum.Died:Connect(function()
+        if not FarmSettings.AutoFarm then return end
+        if S.coinCollecting or S.roundActive then
+            F.pauseFarmUntilNextRound("Dead · waiting next round")
+            F.notify("Farm paused · died", 2)
+        end
+    end))
+end
+
 function F.stopCoinCollector()
     S.coinCollecting = false
     if S.coinConnection then
@@ -2979,7 +3008,9 @@ function F.stopCoinCollector()
     S.farmLastCollectSpeedAt = 0
     S.farmTargetStartedAt = 0
     S.lastGyroUpdate = 0
-    if S.coinStatusSetter then S.coinStatusSetter("Idle") end
+    if S.coinStatusSetter and not S.farmPausedUntilNextRound then
+        S.coinStatusSetter("Idle")
+    end
     F.stopMiniBoxAnimation()
     local hrp = F.getHRP()
     if hrp then
@@ -2989,8 +3020,15 @@ function F.stopCoinCollector()
 end
 
 function F.startCoinCollector()
+    if S.farmPausedUntilNextRound then return end
     if S.totalCoins >= CFG.FARM_GOAL then return end
+    if not S.roundActive then return end
     if not F.getCoinContainer() then return end
+    local hum = F.getHumanoid()
+    if not hum or hum.Health <= 0 then
+        F.pauseFarmUntilNextRound("Dead · waiting next round")
+        return
+    end
     if not F.getHRP() then return end
 
     if S.coinConnection or S.coinCollecting then
@@ -3022,6 +3060,11 @@ function F.startCoinCollector()
     S.coinConnection = F.trackConn("farm", RunService.Heartbeat:Connect(function()
         if not S.coinCollecting then return end
         if not S.roundActive then F.stopCoinCollector() return end
+        local humAlive = F.getHumanoid()
+        if not humAlive or humAlive.Health <= 0 then
+            F.pauseFarmUntilNextRound("Dead · waiting next round")
+            return
+        end
         if S.totalCoins >= CFG.FARM_GOAL then
             if S.coinStatusSetter then S.coinStatusSetter("Goal reached") end
             F.stopCoinCollector()
@@ -4724,9 +4767,12 @@ LocalPlayer.CharacterAdded:Connect(function()
     if MovementSettings.Fly then F.attachFlyBodyMovers() end
     if AvatarSettings.Korblox then pcall(F.applyKorblox) end
     if AvatarSettings.AnimPack then pcall(F.applyAnimPack) end
-    if FarmSettings.AutoFarm and S.roundActive then
+    F.bindFarmDeathWatch()
+    if FarmSettings.AutoFarm and S.roundActive and not S.farmPausedUntilNextRound then
         task.wait(0.5)
         if not S.coinCollecting then F.startCoinCollector() end
+    elseif S.farmPausedUntilNextRound and S.coinStatusSetter then
+        S.coinStatusSetter("Dead · waiting next round")
     end
     task.wait(0.2)
     F.reapplyActiveFeatures()
@@ -4739,10 +4785,13 @@ window:CreateLabel(farmTab, "Coin Farm")
 UI.autoFarmRef = window:CreateToggle(farmTab, "Auto Farm", false, function(v)
     FarmSettings.AutoFarm = v
     if v then
+        S.farmPausedUntilNextRound = false
         F.ensureFarmHelpers()
         F.ensureFarmNoclip()
+        F.bindFarmDeathWatch()
         if S.roundActive and not S.coinCollecting then F.startCoinCollector() end
     else
+        S.farmPausedUntilNextRound = false
         F.stopCoinCollector()
         F.restoreFarmNoclip()
         F.restoreFarmHelpers()
@@ -4783,6 +4832,7 @@ if coinsStartedEvent then
     coinsStartedEvent.OnClientEvent:Connect(function(data)
         F.markRoundStarted()
         F.stopCoinCollector()
+        S.farmPausedUntilNextRound = false
         S.bagProgress = {}
         if type(data) == "table" and data.Coin then
             if data.Coin.CollectionLimit then
@@ -4798,6 +4848,7 @@ if coinsStartedEvent then
         S.roundActive = true
         if FarmSettings.AutoFarm then
             F.ensureFarmNoclip()
+            F.bindFarmDeathWatch()
             F.startCoinCollector()
         end
     end)
@@ -4831,6 +4882,7 @@ if roundStartEvent then
     roundStartEvent.OnClientEvent:Connect(function()
         F.markRoundStarted()
         F.stopCoinCollector()
+        S.farmPausedUntilNextRound = false
         S.bagProgress = {}
         S.totalCoins = 0
         S.farmTargetCoin = nil
@@ -4853,6 +4905,7 @@ if roundStartEvent then
         F.onRoundBegin()
         if FarmSettings.AutoFarm then
             F.ensureFarmNoclip()
+            F.bindFarmDeathWatch()
             task.wait(0.5)
             F.startCoinCollector()
         end
@@ -4864,6 +4917,7 @@ end
 if roundEndFadeEvent then
     roundEndFadeEvent.OnClientEvent:Connect(function()
         S.roundActive = false
+        S.farmPausedUntilNextRound = false
         S.roundStartedAt = 0
         S.fadeReceivedAt = 0
         S.roleCache = {}
@@ -4884,8 +4938,15 @@ end
 F.trackThread(task.spawn(function()
     while true do
         task.wait(0.5)
-        if FarmSettings.AutoFarm and S.roundActive and not S.coinCollecting and S.totalCoins < CFG.FARM_GOAL then
-            F.startCoinCollector()
+        if FarmSettings.AutoFarm
+            and S.roundActive
+            and not S.farmPausedUntilNextRound
+            and not S.coinCollecting
+            and S.totalCoins < CFG.FARM_GOAL then
+            local hum = F.getHumanoid()
+            if hum and hum.Health > 0 then
+                F.startCoinCollector()
+            end
         end
     end
 end))
@@ -5143,6 +5204,7 @@ end
 
 F.setupMobileButtons()
 F.startMobileFlyDrag()
+F.bindFarmDeathWatch()
 
 function F.snapshotSettings()
     return {
@@ -5254,10 +5316,13 @@ function F.applyConfig(data)
     if AvatarSettings.Korblox then pcall(F.applyKorblox) else pcall(F.removeKorblox) end
     if AvatarSettings.AnimPack then pcall(F.applyAnimPack) end
     if FarmSettings.AutoFarm then
+        S.farmPausedUntilNextRound = false
         F.ensureFarmHelpers()
         F.ensureFarmNoclip()
+        F.bindFarmDeathWatch()
         if S.roundActive and not S.coinCollecting then F.startCoinCollector() end
     else
+        S.farmPausedUntilNextRound = false
         F.stopCoinCollector()
         F.restoreFarmNoclip()
         F.restoreFarmHelpers()
