@@ -8,7 +8,7 @@ API.Config = {
         Enabled = false,
         Provider = "Linkvertise", 
         URL = "https://linkvertise.com/your-link-here",
-        ExpectedKey = "YOUR-KEY-HERE", 
+        ExpectedKey = "Enter your key..", 
     }
 }
 
@@ -104,9 +104,9 @@ local INFO_ICON           = "rbxassetid://80780628588275"
 local NOTIF_ICON          = "rbxassetid://91047500682054"
 local DROPDOWN_ARROW_ICON = "rbxassetid://74174300099317"
 local TOGGLE_ON_ICON      = "rbxassetid://114592686614728"
-local TOGGLE_OFF_ICON     = "rbxassetid://76491990024731"
+local TOGGLE_OFF_ICON     = "rbxassetid://130629964514885"
 local TYPING_SOUND_ID     = "rbxassetid://140036379967302"
-local NOTIF_SOUND_ID      = "rbxassetid://97455084935031"
+local NOTIF_SOUND_ID      = "rbxassetid://8503529943"
 local HOVER_SOUND_ID      = "rbxassetid://107511012621133"
 local TOGGLE_SOUND_ID     = "rbxassetid://138744734909383"
 local MOBILE_BTN_ICON     = "rbxassetid://12804017021"
