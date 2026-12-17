@@ -1,4 +1,3 @@
--- [ API v11.9.1 | replicatedscripts.net protected | Don't copy more scripts. ]
 local API = {}
 API.__index = API
 
@@ -2581,7 +2580,7 @@ function API:CreateWindow(title, subtitle)
         pill.AutoButtonColor = false
         pill.ZIndex = 4
         pill.Parent = row
-        makeCorner(pill, 1)
+        makeCorner(pill, 2)
 
         local pillStroke = Instance.new("UIStroke")
         pillStroke.Color = state and Colors.Accent or Colors.TextSecondary
@@ -2598,7 +2597,7 @@ function API:CreateWindow(title, subtitle)
         knob.BorderSizePixel = 0
         knob.ZIndex = 5
         knob.Parent = pill
-        makeCorner(knob, 4)
+        makeCorner(knob, 2)
 
         local knobIcon = Instance.new("ImageLabel")
         knobIcon.Size = UDim2.fromScale(0.72, 0.72)
