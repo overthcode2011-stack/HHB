@@ -456,7 +456,7 @@ function F.tryDodgeKnife(p1, p2)
 end
 
 function F.setupKnifeDodgeHook()
-    
+
     pcall(function()
         local cs = ReplicatedStorage:FindFirstChild("ClientServices")
         local ws = cs and cs:FindFirstChild("WeaponService")
@@ -474,7 +474,6 @@ function F.setupKnifeDodgeHook()
         end
     end)
 
-    
     F.trackConn("knife_dodge_ws", workspace.ChildAdded:Connect(function(obj)
         if not MiscSettings.KnifeDodge then return end
         local n = (obj.Name or ""):lower()
@@ -507,12 +506,11 @@ function F.setupKnifeDodgeHook()
         end)
     end))
 
-    
     pcall(function()
         local CS = game:GetService("CollectionService")
         for _, tag in ipairs({ "ThrowingKnife", "ThrownKnife", "KnifeProjectile" }) do
             for _, obj in ipairs(CS:GetTagged(tag)) do
-                
+
             end
             F.trackConn("knife_dodge_tag_" .. tag, CS:GetInstanceAddedSignal(tag):Connect(function(obj)
                 if not MiscSettings.KnifeDodge then return end
@@ -775,7 +773,7 @@ function F.setupWeaponServiceAimHook()
         end
 
         if not hooked then
-            
+
             mod[methodName] = function(self, ...)
                 local forced = F.getForceAim()
                 if forced then
@@ -984,7 +982,7 @@ function F.isKnifeTool(t)
     if n:find("knife", 1, true) or n:find("blade", 1, true) or n:find("dagger", 1, true) then
         return true
     end
-    
+
     if t:FindFirstChild("Events") or t:FindFirstChild("KnifeStabbed", true) then
         return true
     end
@@ -1347,7 +1345,7 @@ function F.getWallbangOrigin(targetChar, targetPart)
     else
         dir = dir.Unit
     end
-    
+
     return CFrame.new(pos - dir * 0.85 + Vector3.new(0, 0.2, 0), pos)
 end
 
@@ -1417,7 +1415,7 @@ function F.happyhubShoot(originCF, targetCF, gun)
     gun = gun or F.findGunEquipped() or F.ensureGunReady(true)
     if not gun or gun.Parent ~= char then return false end
     if not targetCF then return false end
-    
+
     local origin = originCF
     if typeof(origin) ~= "CFrame" then
         origin = F.getGunRaycastOriginCF()
@@ -1484,11 +1482,9 @@ function F.happyhubInstakill(targetPlr, allowDuringFarm)
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
     local pos = targetPart.Position
 
-    
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.45)
 
-    
     local hrp = char:FindFirstChild("HumanoidRootPart")
     local att = hrp and hrp:FindFirstChild("GunRaycastAttachment")
     local oldAttCF = nil
@@ -1508,11 +1504,10 @@ function F.happyhubInstakill(targetPlr, allowDuringFarm)
     local dir = (pos - from)
     if dir.Magnitude < 0.1 then dir = Vector3.new(0, 0, -1) else dir = dir.Unit end
 
-    
     local origins = {
         CFrame.new(pos - dir * 0.7 + Vector3.new(0, 0.15, 0), pos),
         CFrame.new(pos - dir * 1.2 + Vector3.new(0, 0.25, 0), pos),
-        CFrame.new(pos + Vector3.new(0, 0.5, 0), pos), 
+        CFrame.new(pos + Vector3.new(0, 0.5, 0), pos),
         F.getWallbangOrigin(targetPlr.Character, targetPart),
     }
 
@@ -1524,10 +1519,8 @@ function F.happyhubInstakill(targetPlr, allowDuringFarm)
         end
     end
 
-    
     pcall(function() gun:Activate() end)
 
-    
     if att and oldAttCF then
         pcall(function() att.CFrame = oldAttCF end)
     end
@@ -1555,8 +1548,7 @@ function F.autoKillShot(targetPlr)
 end
 
 function F.mobileForceShoot()
-    
-    
+
     local murderer = F.getMurderer()
     if not murderer or not murderer.Character then
         F.notify("No murderer", 1.5)
@@ -1871,7 +1863,7 @@ pcall(function()
 
     local function hookFn(self, ...)
         local method = getnamecallmethod()
-        
+
         if method ~= "FireServer" then
             return oldNamecall(self, ...)
         end
@@ -1884,7 +1876,6 @@ pcall(function()
             return oldNamecall(self, ...)
         end
 
-        
         if not MiscSettings.SilentAim or checkcaller() then
             return oldNamecall(self, ...)
         end
@@ -1904,7 +1895,7 @@ pcall(function()
         local myHRP = F.getHRP()
         local originPos = (myHRP and myHRP.Position)
             or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position)
-       
+
         if originPos and AimbotSettings.WallCheck then
             if not F.isVisibleForShot(originPos, targetPart.Position, murderer.Character, murderer) then
                 return oldNamecall(self, ...)
@@ -1916,14 +1907,13 @@ pcall(function()
             return oldNamecall(self, ...)
         end
 
-        
         F.setForceAim(newTarget, 0.35)
 
         local args = table.pack(...)
-        
+
         local replaced = false
         if args.n >= 2 then
-            
+
             if typeof(args[1]) == "CFrame" and typeof(args[2]) == "CFrame" then
                 args[2] = newTarget
                 replaced = true
@@ -1939,7 +1929,7 @@ pcall(function()
             end
         end
         if not replaced and args.n >= 1 then
-            
+
             if typeof(args[1]) == "CFrame" then
                 args[1] = newTarget
                 replaced = true
@@ -1975,7 +1965,6 @@ function F.silentAimFirePC(murderer, targetPart)
     end
     if not gun or gun.Parent ~= char then return false end
 
-    
     F.scanForGunShoot()
 
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
@@ -1985,20 +1974,17 @@ function F.silentAimFirePC(murderer, targetPart)
         originCF = hrp and hrp.CFrame or CFrame.new(targetPart.Position)
     end
 
-    
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.5)
 
-    
     pcall(function() gun:Activate() end)
 
-    
     local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
     if shoot and shoot:IsA("RemoteEvent") then
         pcall(function() shoot:FireServer(originCF, targetCF) end)
     elseif shoot and shoot:IsA("BindableEvent") then
         pcall(function() shoot:Fire(originCF, targetCF) end)
-        
+
         pcall(function() shoot:Fire(originCF, targetCF) end)
     end
     F.fireGunChannels(gun, originCF, targetCF)
@@ -2121,7 +2107,6 @@ function F.bringGunToPlayer()
     local hrp = F.getHRP()
     if not hrp then return false, "no hrp" end
 
-    
     local moved = false
     local ok = pcall(function()
         if gun:IsA("Model") then
@@ -4212,7 +4197,7 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
         end)
         F.trackConn("autofire", RunService.Heartbeat:Connect(function()
             if not AimbotSettings.AutoFire then return end
-            
+
             if F.shouldWaitForCoins() then return end
 
             local gun = F.findGunEquipped()
@@ -4225,7 +4210,7 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
                 return
             end
 
-            local murderer = F.getMurderer() 
+            local murderer = F.getMurderer()
             if not murderer or not murderer.Character then return end
             local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
             if not hum or hum.Health <= 0 then return end
@@ -4263,7 +4248,7 @@ UI.wallBulletsRef = window:CreateToggle(aimbotTab, "Wall Bullets", false, functi
         local lastEquipTry = 0
         F.trackConn("wallbullets", RunService.Heartbeat:Connect(function()
             if not AimbotSettings.WallBullets then return end
-            
+
             if F.shouldWaitForCoins() then return end
 
             local hasGun = F.findGunEquipped() or F.findGunInBackpack()
@@ -4290,7 +4275,6 @@ UI.wallBulletsRef = window:CreateToggle(aimbotTab, "Wall Bullets", false, functi
             if now - lastShot < 0.11 then return end
             lastShot = now
 
-            
             F.happyhubInstakill(murderer)
         end))
         F.notify("Wall Bullets ON", 1.5)
@@ -4332,7 +4316,7 @@ function F.findKnifeRemotes()
                 return ev
             end
         end
-        
+
         for _, d in ipairs(events:GetDescendants()) do
             if d:IsA("RemoteEvent") or d:IsA("BindableEvent") then
                 local n = d.Name:lower()
@@ -4376,7 +4360,7 @@ function F.safeKnifeFire(remote, mode)
             if pcall(function() remote:FireServer(mode) end) then ok = true end
             if pcall(function() remote:FireServer(mode.Position) end) then ok = true end
         end
-        
+
     elseif remote:IsA("BindableEvent") then
         pcall(function() remote:Fire() end)
         ok = true
@@ -4400,7 +4384,6 @@ function F.serverKillAllTick(rangeLimit)
         if not knife then return false end
     end
 
-    
     pcall(function() knife:Activate() end)
     F.safeKnifeFire(stabEv, "empty")
     F.safeKnifeFire(stabEv, "true")
@@ -4427,7 +4410,7 @@ function F.serverKillAllTick(rangeLimit)
                 end
 
                 if inRange then
-                    
+
                     if canTouch and handle then
                         for _, part in ipairs({hrp, head, torso}) do
                             if part then
@@ -4461,7 +4444,6 @@ function F.throwKnifeAt(worldPos)
     local myHRP = F.getHRP()
     if not myHRP then return false end
 
-    
     pcall(function()
         myHRP.CFrame = CFrame.lookAt(myHRP.Position, Vector3.new(worldPos.X, myHRP.Position.Y, worldPos.Z))
     end)
@@ -4472,7 +4454,6 @@ function F.throwKnifeAt(worldPos)
         F.safeKnifeFire(k.throw, "empty")
     end
 
-    
     pcall(function() k.tool:Activate() end)
     F.safeKnifeFire(k.stab, "empty")
     return true
@@ -5122,8 +5103,6 @@ function F.setupMobileButtons()
     if not isMobile then return end
     if not window then return end
 
-    
-    
     pcall(function()
         if type(window.ClearMobileButtons) == "function" then
             window:ClearMobileButtons()
@@ -5135,10 +5114,9 @@ function F.setupMobileButtons()
         return
     end
 
-    
     pcall(function()
         window:AddMobileButton({
-            Feature = "Shoot Murderer", 
+            Feature = "Shoot Murderer",
             OnClick = function()
                 task.spawn(F.mobileForceShoot)
             end,
@@ -5146,7 +5124,6 @@ function F.setupMobileButtons()
         })
     end)
 
-    
     pcall(function()
         window:AddMobileButton({
             Feature = "Auto Fire",
@@ -5154,7 +5131,6 @@ function F.setupMobileButtons()
         })
     end)
 
-    
     pcall(function()
         window:AddMobileButton({
             Feature = "Silent Aim",
@@ -5237,7 +5213,7 @@ function F.applyConfig(data)
     if not data then return end
     if data.Aimbot then
         for k, v in pairs(data.Aimbot) do AimbotSettings[k] = v end
-        
+
         if data.Aimbot.AutoKillMurderer ~= nil and data.Aimbot.WallBullets == nil then
             AimbotSettings.WallBullets = data.Aimbot.AutoKillMurderer
         end
@@ -5294,10 +5270,6 @@ end
 window:SetConfigSnapshot(F.snapshotSettings)
 window:SetConfigApply(F.applyConfig)
 window:BuildConfigPage()
-
-pcall(function() F.setTheme("Green") end)
-if window.UpdateThemeButtons then pcall(function() window:UpdateThemeButtons() end) end
-
 task.delay(2, function()
     if isMobile then
         F.notify("Mobile loaded", 4)
