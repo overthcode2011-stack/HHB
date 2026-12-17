@@ -368,7 +368,7 @@ local function isUIUsable()
     if not mainFrame then return false end
     if not mainFrame.Parent then return false end
     if not mainFrame.Visible then return false end
-    if currentWindow and currentWindow.Minimized then return false end
+    if currentWindow and (currentWindow.Minimized or not currentWindow.IsVisible) then return false end
     return true
 end
 
@@ -1608,12 +1608,20 @@ function API:CreateWindow(title, subtitle)
     local function hideUI()
         closeAllDropdowns()
         window.IsVisible = false
+        window.Minimized = true
         mainFrame.Visible = false
+        if MinimizeIcon then
+            MinimizeIcon.Image = EXPAND_ICON
+        end
     end
 
     local function showUI()
         window.IsVisible = true
+        window.Minimized = false
         mainFrame.Visible = true
+        if MinimizeIcon then
+            MinimizeIcon.Image = MIN_ICON
+        end
     end
 
     window.HideUI = hideUI
@@ -1665,7 +1673,7 @@ function API:CreateWindow(title, subtitle)
         if not isMobile then return nil end
         if type(config) ~= "table" then return nil end
         if #self.MobileButtons >= 3 then
-            warn("[HappyHub] Maximo 3 botones moviles alcanzado")
+            warn("[HappyHub] Max 3 mobile buttons reached")
             return nil
         end
 
@@ -1903,33 +1911,24 @@ function API:CreateWindow(title, subtitle)
         end
     end))
 
-    local function setVis(obj, v)
-        if obj then obj.Visible = v end
-    end
-
     local lastMinimizeAt = 0
     MinimizeButton.MouseButton1Click:Connect(function()
         local now = os.clock()
         if now - lastMinimizeAt < 0.25 then return end
         lastMinimizeAt = now
-
-        closeAllDropdowns()
-        window.Minimized = not window.Minimized
-        MinimizeIcon.Image = window.Minimized and EXPAND_ICON or MIN_ICON
-
-        if window.Minimized then
-            mainFrame.Visible = false
-            window.IsVisible = false
+        if window.IsVisible then
+            hideUI()
         else
-            mainFrame.Visible = true
-            window.IsVisible = true
+            showUI()
         end
     end)
 
     CloseButton.MouseButton1Click:Connect(function()
         hideUI()
         if NotifyImpl then
-            NotifyImpl("Press F3 to reopen the panel", 3.5)
+            task.defer(function()
+                NotifyImpl("Press F3 to reopen the panel", 3.5)
+            end)
         end
     end)
 
@@ -1938,7 +1937,11 @@ function API:CreateWindow(title, subtitle)
         if UserInputService:GetFocusedTextBox() then return end
         if input.KeyCode == Enum.KeyCode.F3 then
             closeAllDropdowns()
-            if window.IsVisible then hideUI() else showUI() end
+            if window.IsVisible then
+                hideUI()
+            else
+                showUI()
+            end
         end
     end))
 
