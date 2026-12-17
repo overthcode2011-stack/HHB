@@ -1,8 +1,4 @@
---[[
-    Happy Hub API v11.8
-    Themes+Backgrounds: Purple=Waguri 114673329633211, Dark=Akira 93445984956745
-    Backgrounds are image-only (no recolor), same transparency as MainFrame.
-]]
+
 local API = {}
 API.__index = API
 
@@ -1614,19 +1610,38 @@ function API:CreateWindow(title, subtitle)
     local function hideUI()
         closeAllDropdowns()
         window.IsVisible = false
-        window.Minimized = true
+        window.Minimized = false
         mainFrame.Visible = false
         if MinimizeIcon then
-            MinimizeIcon.Image = EXPAND_ICON
+            MinimizeIcon.Image = MIN_ICON
         end
     end
 
     local function showUI()
+        closeAllDropdowns()
         window.IsVisible = true
         window.Minimized = false
         mainFrame.Visible = true
         if MinimizeIcon then
             MinimizeIcon.Image = MIN_ICON
+        end
+        -- restore full size if was collapsed
+        if mainFrame and mainFrame.AbsoluteSize.Y <= (isMobile and 50 or 60) then
+            local target = isMobile and UDim2.new(0.6, 0, 0.8, 0) or UDim2.new(0, 700, 0, 450)
+            mainFrame.Size = target
+            mainFrame.ClipsDescendants = false
+            if tabContainer then tabContainer.Visible = true end
+            if contentArea then contentArea.Visible = true end
+            if playerCard then playerCard.Visible = true end
+            if DragBar then DragBar.Visible = true end
+            if reg.bgImage then
+                local bgId = THEME_BACKGROUNDS[currentThemeName]
+                if bgId and bgId ~= "" then
+                    reg.bgImage.Visible = true
+                    reg.bgImage.BackgroundTransparency = 1
+                    reg.bgImage.ImageTransparency = 0.45
+                end
+            end
         end
     end
 
@@ -1920,14 +1935,15 @@ function API:CreateWindow(title, subtitle)
     local savedSize = isMobile and UDim2.new(0.6, 0, 0.8, 0) or UDim2.new(0, 700, 0, 450)
     local minHeight = isMobile and 46 or 56
     local lastMinimizeAt = 0
-    local minimizeBusy = false
+
+    local function setVis(obj, v)
+        if obj then obj.Visible = v end
+    end
 
     MinimizeButton.MouseButton1Click:Connect(function()
         local now = os.clock()
         if now - lastMinimizeAt < 0.4 then return end
-        if minimizeBusy then return end
         lastMinimizeAt = now
-        minimizeBusy = true
 
         closeAllDropdowns()
         window.Minimized = not window.Minimized
@@ -1937,50 +1953,41 @@ function API:CreateWindow(title, subtitle)
             if mainFrame.AbsoluteSize.Y > minHeight + 20 then
                 savedSize = mainFrame.Size
             end
-            window.IsVisible = true
-            mainFrame.Visible = true
+            setVis(tabContainer, false)
+            setVis(contentArea, false)
+            setVis(playerCard, false)
+            setVis(DragBar, false)
+            if reg.bgImage then setVis(reg.bgImage, false) end
             mainFrame.ClipsDescendants = true
-            if tabContainer then tabContainer.Visible = false end
-            if contentArea then contentArea.Visible = false end
-            if playerCard then playerCard.Visible = false end
-            if DragBar then DragBar.Visible = false end
-            if reg.bgImage then reg.bgImage.Visible = false end
-
-            local tw = TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            TweenService:Create(mainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
                 Size = UDim2.new(mainFrame.Size.X.Scale, mainFrame.Size.X.Offset, 0, minHeight)
-            })
-            tw:Play()
-            tw.Completed:Connect(function()
-                minimizeBusy = false
-            end)
+            }):Play()
         else
             mainFrame.ClipsDescendants = false
-            local target = savedSize or (isMobile and UDim2.new(0.6, 0, 0.8, 0) or UDim2.new(0, 700, 0, 450))
-            local tw = TweenService:Create(mainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            local target = savedSize
+                or (isMobile and UDim2.new(0.6, 0, 0.8, 0) or UDim2.new(0, 700, 0, 450))
+            local tw = TweenService:Create(mainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
                 Size = target
             })
             tw:Play()
             tw.Completed:Connect(function()
-                if window.Minimized then
-                    minimizeBusy = false
-                    return
+                if window.Minimized then return end
+                if mainFrame.AbsoluteSize.Y <= minHeight + 10 then
+                    mainFrame.Size = target
                 end
-                if tabContainer then tabContainer.Visible = true end
-                if contentArea then contentArea.Visible = true end
-                if playerCard then playerCard.Visible = true end
-                if DragBar then DragBar.Visible = true end
+                setVis(tabContainer, true)
+                setVis(contentArea, true)
+                setVis(playerCard, true)
+                setVis(DragBar, true)
                 if reg.bgImage then
                     local bgId = THEME_BACKGROUNDS[currentThemeName]
                     if bgId and bgId ~= "" then
                         reg.bgImage.Image = bgId
                         reg.bgImage.BackgroundTransparency = 1
                         reg.bgImage.ImageTransparency = 0.45
-                        reg.bgImage.Visible = true
+                        setVis(reg.bgImage, true)
                     end
                 end
-                window.IsVisible = true
-                applyTheme()
-                minimizeBusy = false
             end)
         end
     end)
