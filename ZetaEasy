@@ -93,7 +93,101 @@ local function applyPalette(name)
 end
 applyPalette("Dark")
 
+-- ================================================================
+-- VIDEO BACKGROUND HELPERS
+-- ================================================================
 local HAS_FS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+local HAS_VIDEO_API = type(getcustomasset) == "function"
+local VIDEO_EXTS = { "%.mp4$", "%.mov$", "%.webm$", "%.mkv$", "%.avi$" }
+
+-- Cache: is VideoFrame.VideoId accessible in this environment?
+local _videoIdState = nil  -- true=works, false=blocked, nil=untested
+local function videoFrameHasVideoId(vf)
+    if _videoIdState ~= nil then return _videoIdState end
+    local ok = pcall(function() local _ = vf.VideoId end)
+    _videoIdState = ok
+    if not ok then
+        warn("[ZetaEasy] VideoFrame.VideoId no es accesible en este entorno. " ..
+             "Los fondos de video quedan deshabilitados; se usara fondo plano/imagen.")
+    end
+    return ok
+end
+
+local function isVideoPath(s)
+    if not s then return false end
+    s = tostring(s):lower()
+    for _, pat in ipairs(VIDEO_EXTS) do
+        if s:match(pat) then return true end
+    end
+    return false
+end
+
+local function downloadToFile(url, filename)
+    if not HAS_FS then return nil end
+    if type(isfile) == "function" and isfile(filename) then return filename end
+    local ok, body = pcall(function() return game:HttpGet(url) end)
+    if not ok or not body then return nil end
+    local wrote = pcall(function() writefile(filename, body) end)
+    if not wrote then return nil end
+    return filename
+end
+
+local function resolveVideoAsset(src)
+    if not src or src == "" then return nil end
+    local s = tostring(src)
+
+    if s:match("^rbxassetid://") then return s end
+
+    if s:match("^https?://") then
+        if not HAS_VIDEO_API then return nil end
+        local replaced = (s:gsub("%W", "_"))
+        local cacheName = "zeta_vbg_" .. replaced:sub(-40) .. ".mp4"
+        local path = downloadToFile(s, cacheName)
+        if path then
+            local ok, asset = pcall(getcustomasset, path)
+            if ok and asset then return asset end
+        end
+        return nil
+    end
+
+    if HAS_VIDEO_API and type(isfile) == "function" then
+        if isfile(s) then
+            local ok, asset = pcall(getcustomasset, s)
+            if ok and asset then return asset end
+        end
+        local s2 = s .. ".mp4"
+        if isfile(s2) then
+            local ok, asset = pcall(getcustomasset, s2)
+            if ok and asset then return asset end
+        end
+    end
+
+    if s:match("^%d+$") then
+        return "rbxassetid://" .. s
+    end
+    return nil
+end
+
+-- Sets VideoId defensively: tries direct assign, then setproperty, then fallback
+local function trySetVideoId(vf, asset)
+    local ok = pcall(function()
+        if vf.VideoId ~= asset then
+            vf.VideoId = asset
+        end
+    end)
+    if ok then return true end
+
+    if type(setproperty) == "function" then
+        ok = pcall(setproperty, vf, "VideoId", asset)
+        if ok then
+            pcall(function() vf.Playing = true end)
+            return true
+        end
+    end
+    return false
+end
+-- ================================================================
+
 local CFG_FILE = "ZetaEasy_config.json"
 local CONFIGS_FOLDER = "ZetaEasy_Configs"
 
@@ -363,10 +457,21 @@ function ZetaAPI:CreateWindow(config)
     config = config or {}
     local hubName      = config.Name or _hubName
     local iconId       = tostring(config.Icon or _icon)
-    local backgroundId = config.Background ~= nil and config.Background or _background
     local transparency = config.Transparency ~= nil and tonumber(config.Transparency) or _transparency
     local subtitle     = config.Subtitle or "by @zeta hub"
     local showSettings = config.ShowSettings ~= false
+
+    local bgState = {
+        video = config.Video,
+        image = config.Background ~= nil and config.Background or _background,
+    }
+    if not bgState.video and isVideoPath(bgState.image) then
+        bgState.video = bgState.image
+        bgState.image = nil
+    end
+    if bgState.video then
+        bgState.image = nil
+    end
 
     applyPalette(loadCfg("Theme") or "Dark")
 
@@ -414,6 +519,20 @@ function ZetaAPI:CreateWindow(config)
     BgImage.ScaleType = Enum.ScaleType.Crop
     BgImage.Parent = Window
     corner(BgImage, 10)
+
+    -- Video background layer
+    local VideoBg = Instance.new("VideoFrame")
+    VideoBg.Name = "VideoBg"
+    VideoBg.Size = UDim2.new(1, 0, 1, 0)
+    VideoBg.BackgroundTransparency = 1
+    VideoBg.BorderSizePixel = 0
+    VideoBg.ZIndex = 1
+    VideoBg.Visible = false
+    VideoBg.Playing = false
+    VideoBg.Looped = true
+    VideoBg.Volume = 0
+    VideoBg.Parent = Window
+    corner(VideoBg, 10)
 
     local BgOverlay = Instance.new("Frame")
     BgOverlay.Name = "BgOverlay"
@@ -552,6 +671,9 @@ function ZetaAPI:CreateWindow(config)
     ContentArea.Parent = Window
     corner(ContentArea, 8)
 
+    -- ============================================================
+    -- BACKGROUND APPLIER (defensive)
+    -- ============================================================
     local function updateVisuals()
         Window.BackgroundColor3 = P.Window
         Sidebar.BackgroundColor3 = P.Sidebar
@@ -561,8 +683,37 @@ function ZetaAPI:CreateWindow(config)
         Sidebar.BackgroundTransparency = transparency
         ContentArea.BackgroundTransparency = transparency
 
-        if backgroundId and tostring(backgroundId) ~= "" then
-            BgImage.Image = "rbxassetid://" .. tostring(backgroundId)
+        -- Priority 1: video
+        if bgState.video and tostring(bgState.video) ~= "" then
+            local canVideo = HAS_VIDEO_API and videoFrameHasVideoId(VideoBg)
+            if canVideo then
+                local asset = resolveVideoAsset(bgState.video)
+                if asset and trySetVideoId(VideoBg, asset) then
+                    VideoBg.Visible = true
+                    pcall(function() VideoBg.Playing = true end)
+                    BgImage.Visible = false
+                    BgOverlay.Visible = true
+                    BgOverlay.BackgroundTransparency = transparency
+                    Window.BackgroundTransparency = 1
+                    return
+                end
+            end
+            -- video path requested but unusable -> flat fallback
+            pcall(function() VideoBg.Visible = false end)
+            pcall(function() VideoBg.Playing = false end)
+            BgImage.Visible = false
+            BgOverlay.Visible = true
+            BgOverlay.BackgroundTransparency = transparency
+            Window.BackgroundTransparency = 1
+            return
+        end
+
+        pcall(function() VideoBg.Visible = false end)
+        pcall(function() VideoBg.Playing = false end)
+
+        -- Priority 2: image
+        if bgState.image and tostring(bgState.image) ~= "" then
+            BgImage.Image = "rbxassetid://" .. tostring(bgState.image)
             BgImage.Visible = true
             BgOverlay.Visible = true
             BgOverlay.BackgroundTransparency = transparency
@@ -1585,6 +1736,29 @@ function ZetaAPI:CreateWindow(config)
         end
     end
 
+    function WindowAPI:SetVideo(source)
+        bgState.video = source
+        if source then bgState.image = nil end
+        updateVisuals()
+    end
+
+    function WindowAPI:SetBackgroundImage(id)
+        bgState.image = id
+        if id then bgState.video = nil end
+        updateVisuals()
+    end
+
+    function WindowAPI:ClearBackground()
+        bgState.video = nil
+        bgState.image = _background
+        updateVisuals()
+    end
+
+    function WindowAPI:SetTransparency(v)
+        transparency = tonumber(v) or transparency
+        updateVisuals()
+    end
+
     function WindowAPI:Destroy()
         gui:Destroy()
         if NotifyGui then NotifyGui:Destroy() end
@@ -1744,6 +1918,8 @@ function ZetaAPI:CreateWindow(config)
                     end
                 end
                 data._theme = currentThemeName
+                data._video = bgState.video
+                data._image = bgState.image
                 local path = CONFIGS_FOLDER .. "/" .. name .. ".json"
                 if saveJson(path, data) then
                     Notify("Saved · " .. name, 2)
@@ -1767,6 +1943,8 @@ function ZetaAPI:CreateWindow(config)
                     return
                 end
                 if data._theme then ZetaAPI:SetTheme(data._theme) end
+                if data._video then WindowAPI:SetVideo(data._video)
+                elseif data._image then WindowAPI:SetBackgroundImage(data._image) end
                 if configApplyFn then pcall(configApplyFn, data) end
                 Notify("Loaded · " .. name, 2)
             end
