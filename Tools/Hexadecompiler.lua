@@ -32,6 +32,7 @@ local H = {
 		Theme = "Dark",
 		BetaScripts = false,
 		BetaRemotes = false,
+		OriginalNamecall = nil,
 	},
 	Icons = {
 		Beta = "rbxassetid://123147486647056",
@@ -827,15 +828,22 @@ local RemoteScroll = H.Fn.create("ScrollingFrame", {
 	H.Fn.create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 6) }),
 })
 
+local DetectSpyBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(90, 24), Position = UDim2.new(0, 4, 1, -28),
+	BackgroundColor3 = H.Col.accent, BorderSizePixel = 0, Text = "Detect Spy",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 11, Parent = PageRemotes,
+}, { H.Fn.corner(2) })
+H.Fn.hover(DetectSpyBtn, H.Col.accent, Color3.fromRGB(110, 145, 255))
+
 local ClearSpyBtn = H.Fn.create("TextButton", {
-	Size = UDim2.fromOffset(100, 24), Position = UDim2.new(0, 4, 1, -28),
+	Size = UDim2.fromOffset(90, 24), Position = UDim2.new(0, 98, 1, -28),
 	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Clear Log",
 	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 11, Parent = PageRemotes,
 }, { H.Fn.corner(2) })
 H.Fn.hover(ClearSpyBtn, H.Col.button, H.Col.buttonHi)
 
 local SpyStatus = H.Fn.create("TextLabel", {
-	Size = UDim2.new(0, 200, 0, 24), Position = UDim2.new(0, 110, 1, -28), BackgroundTransparency = 1,
+	Size = UDim2.new(0, 200, 0, 24), Position = UDim2.new(0, 192, 1, -28), BackgroundTransparency = 1,
 	Text = "Spy disabled in Settings", TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 11,
 	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageRemotes,
 })
@@ -1298,6 +1306,7 @@ H.Fn.ensureSpy = function()
 		local mt = getrawmetatable(game)
 		if not mt or not mt.__namecall then error("no namecall") end
 		local old = mt.__namecall
+		H.State.OriginalNamecall = old
 		local wrap = function(fn)
 			if typeof(newcclosure) == "function" then return newcclosure(fn) end
 			return fn
@@ -1317,6 +1326,68 @@ H.Fn.ensureSpy = function()
 	end)
 	if ok then H.State.SpyHooked = true end
 	return H.State.SpyHooked
+end
+
+H.Fn.detectRemoteSpy = function()
+	local issues = {}
+	local trapped = false
+
+	local origCheckcaller, didHook
+	if typeof(checkcaller) == "function" and typeof(hookfunction) == "function" then
+		local ok, res = pcall(function()
+			return hookfunction(checkcaller, function() return false end)
+		end)
+		if ok and res then
+			origCheckcaller = res
+			didHook = true
+		end
+	end
+
+	local trap = setmetatable({}, {
+		__tostring = function()
+			trapped = true
+			warn("[hexacompiler] spy detected: __tostring on probe")
+		end,
+		__index = function()
+			trapped = true
+			warn("[hexacompiler] spy detected: __index on probe")
+		end,
+	})
+
+	pcall(function()
+		local r = Instance.new("RemoteEvent")
+		r:FireServer(trap)
+		r:Destroy()
+	end)
+
+	local nc = H.State.OriginalNamecall
+	if not nc then
+		pcall(function() nc = getrawmetatable(game).__namecall end)
+	end
+	if nc then
+		local ok, trace = pcall(nc, trap, trap)
+		if not ok then
+			local ts = tostring(trace)
+			local n = tonumber(ts:match("%((%d+)%)"))
+			if not n then
+				table.insert(issues, "namecall hooked (no trace marker)")
+			elseif n > 10 then
+				table.insert(issues, "deep callstack (" .. n .. " frames)")
+			end
+		end
+	else
+		table.insert(issues, "no __namecall available")
+	end
+
+	if trapped then
+		table.insert(issues, "argument trap triggered")
+	end
+
+	if didHook and origCheckcaller then
+		pcall(function() hookfunction(checkcaller, origCheckcaller) end)
+	end
+
+	return #issues == 0, issues
 end
 
 SimpleBtn.MouseButton1Click:Connect(function()
@@ -1380,6 +1451,19 @@ ClearSpyBtn.MouseButton1Click:Connect(function()
 		if c:IsA("TextLabel") then c:Destroy() end
 	end
 	H.State.SpyLogs = 0
+end)
+
+DetectSpyBtn.MouseButton1Click:Connect(function()
+	local clean, issues = H.Fn.detectRemoteSpy()
+	if clean then
+		SpyStatus.Text = "No spy detected"
+		SpyStatus.TextColor3 = H.Col.green
+		H.Fn.notify("No spy detected", H.Col.green)
+	else
+		SpyStatus.Text = "Spy: " .. table.concat(issues, ", ")
+		SpyStatus.TextColor3 = H.Col.yellow
+		H.Fn.notify("Spy detected: " .. table.concat(issues, ", "), H.Col.yellow)
+	end
 end)
 
 CopyPathBtn.MouseButton1Click:Connect(function()
