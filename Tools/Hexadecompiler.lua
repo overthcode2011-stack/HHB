@@ -33,6 +33,11 @@ local H = {
 		BetaScripts = false,
 		BetaRemotes = false,
 		OriginalNamecall = nil,
+		OriginalFireServer = nil,
+		OriginalInvokeServer = nil,
+		SpyBlocked = {},
+		SpyCallbacks = {},
+		SpyLogSeq = 0,
 	},
 	Icons = {
 		Beta = "rbxassetid://123147486647056",
@@ -422,49 +427,44 @@ H.Fn.smartDecompile = function(inst)
 		local ok2, dec = pcall(decompile, inst)
 		if ok2 and type(dec) == "string" and #dec > 0 then return "-- Decompiled\n" .. dec, "decompile" end
 	end
-	if typeof(getscriptbytecode) == "function" and typeof(decompile) == "function" then
-		local ok3, dec = pcall(decompile, inst)
-		if ok3 and type(dec) == "string" and #dec > 0 then return "-- Decompiled\n" .. dec, "bytecode" end
-	end
 	return nil, "unavailable"
 end
 
-H.Fn.collectHiddenScripts = function()
+H.Fn.isGameScript = function(s)
+	if not s or not s:IsA("LuaSourceContainer") then return false end
+	if s:IsDescendantOf(game) then
+		local root = s:FindFirstAncestorOfClass("DataModel")
+		return root == game
+	end
+	return false
+end
+
+H.Fn.collectGameScripts = function()
 	local list = {}
 	local seen = {}
 	local function add(s)
-		if s and not seen[s] and s:IsA("LuaSourceContainer") then
+		if s and not seen[s] and H.Fn.isGameScript(s) then
 			seen[s] = true
 			table.insert(list, s)
 		end
 	end
-	pcall(function()
-		if typeof(getnilinstances) == "function" then
-			for _, inst in ipairs(getnilinstances()) do
-				if inst:IsA("LuaSourceContainer") then add(inst) end
-				pcall(function()
-					for _, d in ipairs(inst:GetDescendants()) do
-						if d:IsA("LuaSourceContainer") then add(d) end
-					end
-				end)
-			end
-		end
-	end)
 	pcall(function()
 		if typeof(getscripts) == "function" then
 			for _, s in ipairs(getscripts()) do add(s) end
 		end
 	end)
 	pcall(function()
-		if typeof(getloadedmodules) == "function" then
-			for _, s in ipairs(getloadedmodules()) do add(s) end
+		if typeof(getrunningscripts) == "function" then
+			for _, s in ipairs(getrunningscripts()) do add(s) end
 		end
 	end)
-	pcall(function()
-		for _, s in ipairs(game:GetDescendants()) do
-			if s:IsA("LuaSourceContainer") then add(s) end
-		end
-	end)
+	if #list == 0 then
+		pcall(function()
+			for _, s in ipairs(game:GetDescendants()) do
+				if s:IsA("LuaSourceContainer") then add(s) end
+			end
+		end)
+	end
 	return list
 end
 
@@ -768,7 +768,7 @@ local StatusLabel = H.Fn.create("TextLabel", {
 
 H.Fn.create("TextLabel", {
 	Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0,
-	Text = "  Hidden / Server Scripts", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	Text = "  Hidden / Server Scripts (game only)", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
 	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageScripts,
 }, { H.Fn.corner(2) })
 
@@ -792,14 +792,14 @@ local ScriptViewer = H.Fn.create("ScrollingFrame", {
 
 local ScriptViewerText = H.Fn.create("TextLabel", {
 	Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-	Position = UDim2.new(0, 4, 0, 4), Text = "Scan for hidden scripts", TextColor3 = H.Col.dim,
+	Position = UDim2.new(0, 4, 0, 4), Text = "Scan for game scripts", TextColor3 = H.Col.dim,
 	FontKind = "code", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, RichText = true, Parent = ScriptViewer,
 })
 
 local ScanBtn = H.Fn.create("TextButton", {
 	Size = UDim2.fromOffset(120, 24), Position = UDim2.new(0, 4, 1, -28),
-	BackgroundColor3 = H.Col.accent, BorderSizePixel = 0, Text = "Scan Memory",
+	BackgroundColor3 = H.Col.accent, BorderSizePixel = 0, Text = "Scan Game Scripts",
 	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 11, Parent = PageScripts,
 }, { H.Fn.corner(2) })
 H.Fn.hover(ScanBtn, H.Col.accent, Color3.fromRGB(110, 145, 255))
@@ -813,12 +813,12 @@ H.Fn.hover(SaveScriptBtn, H.Col.button, H.Col.buttonHi)
 
 H.Fn.create("TextLabel", {
 	Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0,
-	Text = "  Remote Log", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
+	Text = "  Remote Spy", TextColor3 = H.Col.text, FontKind = "bold", TextSize = 12,
 	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageRemotes,
 }, { H.Fn.corner(2) })
 
 local RemoteScroll = H.Fn.create("ScrollingFrame", {
-	Size = UDim2.new(1, -8, 1, -60), Position = UDim2.new(0, 4, 0, 28),
+	Size = UDim2.new(1, -8, 1, -90), Position = UDim2.new(0, 4, 0, 28),
 	BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, ScrollBarThickness = 3,
 	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = PageRemotes,
@@ -828,24 +828,38 @@ local RemoteScroll = H.Fn.create("ScrollingFrame", {
 	H.Fn.create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 6) }),
 })
 
-local DetectSpyBtn = H.Fn.create("TextButton", {
-	Size = UDim2.fromOffset(90, 24), Position = UDim2.new(0, 4, 1, -28),
-	BackgroundColor3 = H.Col.accent, BorderSizePixel = 0, Text = "Detect Spy",
-	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 11, Parent = PageRemotes,
+local SpyControlBar = H.Fn.create("Frame", {
+	Size = UDim2.new(1, -8, 0, 26), Position = UDim2.new(0, 4, 0, 0),
+	BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0, Parent = PageRemotes,
 }, { H.Fn.corner(2) })
-H.Fn.hover(DetectSpyBtn, H.Col.accent, Color3.fromRGB(110, 145, 255))
 
-local ClearSpyBtn = H.Fn.create("TextButton", {
-	Size = UDim2.fromOffset(90, 24), Position = UDim2.new(0, 98, 1, -28),
-	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Clear Log",
-	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 11, Parent = PageRemotes,
+local SpyToggleBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(80, 20), Position = UDim2.new(0, 4, 0.5, -10),
+	BackgroundColor3 = H.State.SpyOn and H.Col.green or H.Col.button, BorderSizePixel = 0,
+	Text = H.State.SpyOn and "Spy ON" or "Spy OFF", TextColor3 = H.Col.text,
+	FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
 }, { H.Fn.corner(2) })
-H.Fn.hover(ClearSpyBtn, H.Col.button, H.Col.buttonHi)
+H.Fn.hover(SpyToggleBtn, H.State.SpyOn and H.Col.green or H.Col.button, H.Col.buttonHi)
+
+local SpyBlockBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(80, 20), Position = UDim2.new(0, 90, 0.5, -10),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0,
+	Text = "Block Remote", TextColor3 = H.Col.text,
+	FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
+}, { H.Fn.corner(2) })
+H.Fn.hover(SpyBlockBtn, H.Col.button, H.Col.buttonHi)
+
+local SpyClearBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(70, 20), Position = UDim2.new(0, 176, 0.5, -10),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Clear",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
+}, { H.Fn.corner(2) })
+H.Fn.hover(SpyClearBtn, H.Col.button, H.Col.buttonHi)
 
 local SpyStatus = H.Fn.create("TextLabel", {
-	Size = UDim2.new(0, 200, 0, 24), Position = UDim2.new(0, 192, 1, -28), BackgroundTransparency = 1,
-	Text = "Spy disabled in Settings", TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 11,
-	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageRemotes,
+	Size = UDim2.new(0, 250, 0, 20), Position = UDim2.new(0, 252, 0.5, -10), BackgroundTransparency = 1,
+	Text = "Spy disabled", TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 10,
+	TextXAlignment = Enum.TextXAlignment.Left, Parent = SpyControlBar,
 })
 
 H.Fn.create("TextLabel", {
@@ -1225,7 +1239,7 @@ H.Fn.scanScripts = function()
 	for _, c in ipairs(ScriptsScroll:GetChildren()) do
 		if c:IsA("TextButton") then c:Destroy() end
 	end
-	local list = H.Fn.collectHiddenScripts()
+	local list = H.Fn.collectGameScripts()
 	table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
 	for i, s in ipairs(list) do
 		local parentName = "?"
@@ -1254,8 +1268,8 @@ H.Fn.scanScripts = function()
 		end)
 		H.Fn.hover(btn, H.Col.button, H.Col.buttonHi)
 	end
-	H.Fn.notify("Found " .. #list .. " scripts", H.Col.green)
-	ScriptViewerText.Text = "Found " .. #list .. " scripts in memory.\nSelect one to decompile."
+	H.Fn.notify("Found " .. #list .. " game scripts", H.Col.green)
+	ScriptViewerText.Text = "Found " .. #list .. " game scripts.\nSelect one to decompile."
 end
 
 ScanBtn.MouseButton1Click:Connect(H.Fn.scanScripts)
@@ -1273,122 +1287,211 @@ SaveScriptBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-H.Fn.addSpyLog = function(kind, remote, args)
+H.Fn.serializeValue = function(v, depth)
+	depth = depth or 0
+	if depth > 3 then return "..." end
+	local t = typeof(v)
+	if t == "Instance" then
+		local ok, path = pcall(function() return v:GetFullName() end)
+		return path or v.Name
+	elseif t == "string" then
+		return string.format("%q", v:sub(1, 80))
+	elseif t == "number" or t == "boolean" then
+		return tostring(v)
+	elseif t == "table" then
+		local parts = {}
+		local count = 0
+		for k, val in pairs(v) do
+			count += 1
+			if count > 10 then
+				table.insert(parts, "...")
+				break
+			end
+			table.insert(parts, tostring(k) .. "=" .. H.Fn.serializeValue(val, depth + 1))
+		end
+		return "{" .. table.concat(parts, ", ") .. "}"
+	elseif t == "Vector3" or t == "CFrame" or t == "Color3" or t == "UDim2" or t == "EnumItem" then
+		return tostring(v)
+	else
+		return tostring(v)
+	end
+end
+
+H.Fn.formatArgs = function(args)
+	local parts = {}
+	for i, a in ipairs(args or {}) do
+		parts[i] = H.Fn.serializeValue(a, 0)
+	end
+	return table.concat(parts, ", ")
+end
+
+H.Fn.getCallerInfo = function()
+	if typeof(debug) == "table" and typeof(debug.info) == "function" then
+		local ok, src, line = pcall(function()
+			return debug.info(3, "sl")
+		end)
+		if ok then
+			local name = tostring(src)
+			local ok2, script = pcall(function() return getscriptfromthread(debug.info(3, "t")) end)
+			if ok2 and script then
+				name = script:GetFullName()
+			end
+			return name, line
+		end
+	end
+	return "?", 0
+end
+
+H.Fn.addSpyLog = function(kind, remote, args, caller)
 	if not H.State.SpyOn then return end
 	H.State.SpyLogs += 1
-	local argStr = ""
-	pcall(function()
-		local parts = {}
-		for i, a in ipairs(args or {}) do
-			if typeof(a) == "Instance" then parts[i] = a:GetFullName()
-			elseif typeof(a) == "string" then parts[i] = '"' .. a:sub(1, 36) .. '"'
-			else parts[i] = tostring(a):sub(1, 36) end
-		end
-		argStr = table.concat(parts, ", ")
-	end)
+	H.State.SpyLogSeq += 1
+	local seq = H.State.SpyLogSeq
+	local argStr = H.Fn.formatArgs(args)
 	local name = "?"
 	pcall(function() name = remote:GetFullName() end)
-	H.Fn.create("TextLabel", {
+	local callerText = caller and (caller .. ":" .. tostring(0)) or "?"
+	local blocked = H.State.SpyBlocked[remote]
+	local color = kind == "FireServer" and H.Col.yellow or H.Col.text
+	if blocked then color = H.Col.red end
+
+	local label = H.Fn.create("TextLabel", {
 		Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-		Text = string.format("[%s] %s(%s)", kind, name, argStr),
-		TextColor3 = kind == "FireServer" and H.Col.yellow or H.Col.text,
-		FontKind = "code", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = true, LayoutOrder = H.State.SpyLogs, Parent = RemoteScroll,
+		Text = string.format("[%s] %s(%s)\n  Caller: %s%s", kind, name, argStr, callerText, blocked and " [BLOCKED]" or ""),
+		TextColor3 = color, FontKind = "code", TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
+		LayoutOrder = seq, Parent = RemoteScroll,
 	})
+	H.State.SpyCallbacks[seq] = label
 end
 
 H.Fn.ensureSpy = function()
 	if H.State.SpyHooked then return true end
-	if typeof(getrawmetatable) ~= "function" or typeof(getnamecallmethod) ~= "function" then
-		return false
-	end
-	local ok = pcall(function()
-		local mt = getrawmetatable(game)
-		if not mt or not mt.__namecall then error("no namecall") end
-		local old = mt.__namecall
-		H.State.OriginalNamecall = old
-		local wrap = function(fn)
-			if typeof(newcclosure) == "function" then return newcclosure(fn) end
-			return fn
-		end
-		if typeof(setreadonly) == "function" then setreadonly(mt, false) end
-		mt.__namecall = wrap(function(self, ...)
-			local method = getnamecallmethod()
-			if H.State.SpyOn and typeof(self) == "Instance" then
-				if method == "FireServer" or method == "InvokeServer" or method == "FireClient" or method == "InvokeClient" then
-					local args = { ... }
-					task.defer(H.Fn.addSpyLog, method, self, args)
-				end
+	local hooked = false
+
+	if typeof(hookfunction) == "function" and typeof(clonefunction) == "function" then
+		local ok, err = pcall(function()
+			local tempRemote = Instance.new("RemoteEvent")
+			local tempFunc = Instance.new("RemoteFunction")
+			if tempRemote.FireServer then
+				H.State.OriginalFireServer = hookfunction(tempRemote.FireServer, clonefunction(function(self, ...)
+					if H.State.SpyOn then
+						local callerName = H.Fn.getCallerInfo()
+						task.defer(H.Fn.addSpyLog, "FireServer", self, {...}, callerName)
+						if H.State.SpyBlocked[self] then
+							return
+						end
+					end
+					return H.State.OriginalFireServer(self, ...)
+				end))
 			end
-			return old(self, ...)
+			if tempFunc.InvokeServer then
+				H.State.OriginalInvokeServer = hookfunction(tempFunc.InvokeServer, clonefunction(function(self, ...)
+					if H.State.SpyOn then
+						local callerName = H.Fn.getCallerInfo()
+						task.defer(H.Fn.addSpyLog, "InvokeServer", self, {...}, callerName)
+						if H.State.SpyBlocked[self] then
+							return
+						end
+					end
+					return H.State.OriginalInvokeServer(self, ...)
+				end))
+			end
+			tempRemote:Destroy()
+			tempFunc:Destroy()
+			hooked = true
 		end)
-		if typeof(setreadonly) == "function" then setreadonly(mt, true) end
-	end)
-	if ok then H.State.SpyHooked = true end
-	return H.State.SpyHooked
-end
-
-H.Fn.detectRemoteSpy = function()
-	local issues = {}
-	local trapped = false
-
-	local origCheckcaller, didHook
-	if typeof(checkcaller) == "function" and typeof(hookfunction) == "function" then
-		local ok, res = pcall(function()
-			return hookfunction(checkcaller, function() return false end)
-		end)
-		if ok and res then
-			origCheckcaller = res
-			didHook = true
-		end
-	end
-
-	local trap = setmetatable({}, {
-		__tostring = function()
-			trapped = true
-			warn("[hexacompiler] spy detected: __tostring on probe")
-		end,
-		__index = function()
-			trapped = true
-			warn("[hexacompiler] spy detected: __index on probe")
-		end,
-	})
-
-	pcall(function()
-		local r = Instance.new("RemoteEvent")
-		r:FireServer(trap)
-		r:Destroy()
-	end)
-
-	local nc = H.State.OriginalNamecall
-	if not nc then
-		pcall(function() nc = getrawmetatable(game).__namecall end)
-	end
-	if nc then
-		local ok, trace = pcall(nc, trap, trap)
 		if not ok then
-			local ts = tostring(trace)
-			local n = tonumber(ts:match("%((%d+)%)"))
-			if not n then
-				table.insert(issues, "namecall hooked (no trace marker)")
-			elseif n > 10 then
-				table.insert(issues, "deep callstack (" .. n .. " frames)")
-			end
+			warn("[hexacompiler] hookfunction failed:", err)
 		end
-	else
-		table.insert(issues, "no __namecall available")
 	end
 
-	if trapped then
-		table.insert(issues, "argument trap triggered")
+	if not hooked and typeof(getrawmetatable) == "function" and typeof(setreadonly) == "function" then
+		local ok, err = pcall(function()
+			local mt = getrawmetatable(game)
+			if not mt or not mt.__namecall then error("no namecall") end
+			local old = mt.__namecall
+			H.State.OriginalNamecall = old
+			if typeof(setreadonly) == "function" then setreadonly(mt, false) end
+			mt.__namecall = newcclosure(function(self, ...)
+				local method = getnamecallmethod()
+				if H.State.SpyOn and typeof(self) == "Instance" then
+					if method == "FireServer" or method == "InvokeServer" then
+						local args = { ... }
+						local callerName = H.Fn.getCallerInfo()
+						task.defer(H.Fn.addSpyLog, method, self, args, callerName)
+						if H.State.SpyBlocked[self] then
+							return
+						end
+					end
+				end
+				return old(self, ...)
+			end)
+			if typeof(setreadonly) == "function" then setreadonly(mt, true) end
+			hooked = true
+		end)
+		if not ok then
+			warn("[hexacompiler] namecall hook failed:", err)
+		end
 	end
 
-	if didHook and origCheckcaller then
-		pcall(function() hookfunction(checkcaller, origCheckcaller) end)
+	if hooked then
+		H.State.SpyHooked = true
 	end
-
-	return #issues == 0, issues
+	return hooked
 end
+
+H.Fn.toggleSpy = function()
+	if H.State.SpyOn then
+		H.State.SpyOn = false
+		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, false)
+		SpyToggleBtn.Text = "Spy OFF"
+		SpyToggleBtn.BackgroundColor3 = H.Col.button
+		SpyStatus.Text = "Spy disabled"
+		SpyStatus.TextColor3 = H.Col.dim
+		H.Fn.saveConfig()
+		H.Fn.notify("Remote spy OFF", H.Col.dim)
+		return
+	end
+	if H.Fn.ensureSpy() then
+		H.State.SpyOn = true
+		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, true)
+		SpyToggleBtn.Text = "Spy ON"
+		SpyToggleBtn.BackgroundColor3 = H.Col.green
+		SpyStatus.Text = "Spy active"
+		SpyStatus.TextColor3 = H.Col.green
+		H.Fn.saveConfig()
+		H.Fn.notify("Remote spy ON", H.Col.green)
+	else
+		H.Fn.notify("Hook failed (executor unsupported)", H.Col.red)
+	end
+end
+
+SpyToggleBtn.MouseButton1Click:Connect(H.Fn.toggleSpy)
+
+SpyBlockBtn.MouseButton1Click:Connect(function()
+	if not H.State.Selected or not H.State.Selected:IsA("RemoteEvent") and not H.State.Selected:IsA("RemoteFunction") then
+		H.Fn.notify("Select a RemoteEvent/RemoteFunction first", H.Col.yellow)
+		return
+	end
+	local r = H.State.Selected
+	if H.State.SpyBlocked[r] then
+		H.State.SpyBlocked[r] = nil
+		H.Fn.notify("Unblocked: " .. r.Name, H.Col.green)
+	else
+		H.State.SpyBlocked[r] = true
+		H.Fn.notify("Blocked: " .. r.Name, H.Col.red)
+	end
+end)
+
+SpyClearBtn.MouseButton1Click:Connect(function()
+	for _, c in ipairs(RemoteScroll:GetChildren()) do
+		if c:IsA("TextLabel") then c:Destroy() end
+	end
+	H.State.SpyLogs = 0
+	H.State.SpyLogSeq = 0
+	H.State.SpyCallbacks = {}
+end)
 
 SimpleBtn.MouseButton1Click:Connect(function()
 	H.State.Simplified = not H.State.Simplified
@@ -1412,7 +1515,7 @@ BetaRemotesBtn.MouseButton1Click:Connect(function()
 	if not H.State.BetaRemotes then
 		H.State.SpyOn = false
 		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, false)
-		SpyStatus.Text = "Spy disabled in Settings"
+		SpyStatus.Text = "Spy disabled"
 		SpyStatus.TextColor3 = H.Col.dim
 	end
 	H.Fn.refreshTabs()
@@ -1425,45 +1528,7 @@ SpyCfgBtn.MouseButton1Click:Connect(function()
 		H.Fn.notify("Enable Remote spy tab (Beta) first", H.Col.yellow)
 		return
 	end
-	if not H.State.SpyOn then
-		if H.Fn.ensureSpy() then
-			H.State.SpyOn = true
-			H.Fn.setSwitch(SpyCfgBtn, SpyKnob, true)
-			SpyStatus.Text = "Spy active"
-			SpyStatus.TextColor3 = H.Col.green
-			H.Fn.saveConfig()
-			H.Fn.notify("Remote spy ON", H.Col.green)
-		else
-			H.Fn.notify("Hook failed", H.Col.red)
-		end
-	else
-		H.State.SpyOn = false
-		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, false)
-		SpyStatus.Text = "Spy disabled in Settings"
-		SpyStatus.TextColor3 = H.Col.dim
-		H.Fn.saveConfig()
-		H.Fn.notify("Remote spy OFF", H.Col.dim)
-	end
-end)
-
-ClearSpyBtn.MouseButton1Click:Connect(function()
-	for _, c in ipairs(RemoteScroll:GetChildren()) do
-		if c:IsA("TextLabel") then c:Destroy() end
-	end
-	H.State.SpyLogs = 0
-end)
-
-DetectSpyBtn.MouseButton1Click:Connect(function()
-	local clean, issues = H.Fn.detectRemoteSpy()
-	if clean then
-		SpyStatus.Text = "No spy detected"
-		SpyStatus.TextColor3 = H.Col.green
-		H.Fn.notify("No spy detected", H.Col.green)
-	else
-		SpyStatus.Text = "Spy: " .. table.concat(issues, ", ")
-		SpyStatus.TextColor3 = H.Col.yellow
-		H.Fn.notify("Spy detected: " .. table.concat(issues, ", "), H.Col.yellow)
-	end
+	H.Fn.toggleSpy()
 end)
 
 CopyPathBtn.MouseButton1Click:Connect(function()
@@ -1586,6 +1651,8 @@ end)
 if H.State.SpyOn then
 	task.defer(function()
 		if H.Fn.ensureSpy() then
+			SpyToggleBtn.Text = "Spy ON"
+			SpyToggleBtn.BackgroundColor3 = H.Col.green
 			SpyStatus.Text = "Spy active"
 			SpyStatus.TextColor3 = H.Col.green
 		end
