@@ -33,11 +33,10 @@ local H = {
 		BetaScripts = false,
 		BetaRemotes = false,
 		OriginalNamecall = nil,
-		OriginalFireServer = nil,
-		OriginalInvokeServer = nil,
 		SpyBlocked = {},
-		SpyCallbacks = {},
 		SpyLogSeq = 0,
+		SpyLastSelect = nil,
+		SpyLogData = {},
 	},
 	Icons = {
 		Beta = "rbxassetid://123147486647056",
@@ -65,60 +64,36 @@ end
 
 H.Themes = {
 	Dark = {
-		bg = Color3.fromRGB(12, 12, 14),
-		head = Color3.fromRGB(18, 18, 20),
-		panel = Color3.fromRGB(16, 16, 18),
-		panelHi = Color3.fromRGB(24, 24, 28),
-		button = Color3.fromRGB(30, 30, 36),
-		buttonHi = Color3.fromRGB(42, 42, 50),
-		border = Color3.fromRGB(36, 36, 42),
-		text = Color3.fromRGB(228, 228, 232),
-		dim = Color3.fromRGB(120, 120, 128),
-		accent = Color3.fromRGB(88, 128, 255),
-		green = Color3.fromRGB(80, 196, 120),
-		red = Color3.fromRGB(220, 72, 72),
-		yellow = Color3.fromRGB(220, 180, 72),
-		selected = Color3.fromRGB(32, 48, 88),
-		script = Color3.fromRGB(168, 140, 232),
-		tab = Color3.fromRGB(18, 18, 20),
+		bg = Color3.fromRGB(12, 12, 14), head = Color3.fromRGB(18, 18, 20),
+		panel = Color3.fromRGB(16, 16, 18), panelHi = Color3.fromRGB(24, 24, 28),
+		button = Color3.fromRGB(30, 30, 36), buttonHi = Color3.fromRGB(42, 42, 50),
+		border = Color3.fromRGB(36, 36, 42), text = Color3.fromRGB(228, 228, 232),
+		dim = Color3.fromRGB(120, 120, 128), accent = Color3.fromRGB(88, 128, 255),
+		green = Color3.fromRGB(80, 196, 120), red = Color3.fromRGB(220, 72, 72),
+		yellow = Color3.fromRGB(220, 180, 72), selected = Color3.fromRGB(32, 48, 88),
+		script = Color3.fromRGB(168, 140, 232), tab = Color3.fromRGB(18, 18, 20),
 		tabOn = Color3.fromRGB(28, 28, 34),
 	},
 	Midnight = {
-		bg = Color3.fromRGB(8, 10, 16),
-		head = Color3.fromRGB(12, 14, 22),
-		panel = Color3.fromRGB(10, 12, 18),
-		panelHi = Color3.fromRGB(16, 20, 30),
-		button = Color3.fromRGB(22, 26, 38),
-		buttonHi = Color3.fromRGB(32, 38, 54),
-		border = Color3.fromRGB(28, 34, 48),
-		text = Color3.fromRGB(220, 226, 240),
-		dim = Color3.fromRGB(110, 118, 140),
-		accent = Color3.fromRGB(96, 140, 255),
-		green = Color3.fromRGB(72, 190, 130),
-		red = Color3.fromRGB(220, 80, 90),
-		yellow = Color3.fromRGB(220, 190, 80),
-		selected = Color3.fromRGB(28, 44, 90),
-		script = Color3.fromRGB(160, 150, 240),
-		tab = Color3.fromRGB(12, 14, 22),
+		bg = Color3.fromRGB(8, 10, 16), head = Color3.fromRGB(12, 14, 22),
+		panel = Color3.fromRGB(10, 12, 18), panelHi = Color3.fromRGB(16, 20, 30),
+		button = Color3.fromRGB(22, 26, 38), buttonHi = Color3.fromRGB(32, 38, 54),
+		border = Color3.fromRGB(28, 34, 48), text = Color3.fromRGB(220, 226, 240),
+		dim = Color3.fromRGB(110, 118, 140), accent = Color3.fromRGB(96, 140, 255),
+		green = Color3.fromRGB(72, 190, 130), red = Color3.fromRGB(220, 80, 90),
+		yellow = Color3.fromRGB(220, 190, 80), selected = Color3.fromRGB(28, 44, 90),
+		script = Color3.fromRGB(160, 150, 240), tab = Color3.fromRGB(12, 14, 22),
 		tabOn = Color3.fromRGB(20, 26, 40),
 	},
 	Carbon = {
-		bg = Color3.fromRGB(14, 14, 14),
-		head = Color3.fromRGB(20, 20, 20),
-		panel = Color3.fromRGB(18, 18, 18),
-		panelHi = Color3.fromRGB(26, 26, 26),
-		button = Color3.fromRGB(32, 32, 32),
-		buttonHi = Color3.fromRGB(44, 44, 44),
-		border = Color3.fromRGB(40, 40, 40),
-		text = Color3.fromRGB(230, 230, 230),
-		dim = Color3.fromRGB(130, 130, 130),
-		accent = Color3.fromRGB(200, 200, 200),
-		green = Color3.fromRGB(120, 190, 120),
-		red = Color3.fromRGB(210, 90, 90),
-		yellow = Color3.fromRGB(200, 180, 100),
-		selected = Color3.fromRGB(45, 45, 50),
-		script = Color3.fromRGB(180, 160, 220),
-		tab = Color3.fromRGB(20, 20, 20),
+		bg = Color3.fromRGB(14, 14, 14), head = Color3.fromRGB(20, 20, 20),
+		panel = Color3.fromRGB(18, 18, 18), panelHi = Color3.fromRGB(26, 26, 26),
+		button = Color3.fromRGB(32, 32, 32), buttonHi = Color3.fromRGB(44, 44, 44),
+		border = Color3.fromRGB(40, 40, 40), text = Color3.fromRGB(230, 230, 230),
+		dim = Color3.fromRGB(130, 130, 130), accent = Color3.fromRGB(200, 200, 200),
+		green = Color3.fromRGB(120, 190, 120), red = Color3.fromRGB(210, 90, 90),
+		yellow = Color3.fromRGB(200, 180, 100), selected = Color3.fromRGB(45, 45, 50),
+		script = Color3.fromRGB(180, 160, 220), tab = Color3.fromRGB(20, 20, 20),
 		tabOn = Color3.fromRGB(30, 30, 30),
 	},
 }
@@ -132,121 +107,62 @@ H.StudioRoots = {
 }
 
 H.Assets = {
-	Script = "rbxassetid://129118857922530",
-	LocalScript = "rbxassetid://83057587181903",
-	ModuleScript = "rbxassetid://110222964026650",
-	Workspace = "rbxassetid://99346494037526",
-	Players = "rbxassetid://139869266684764",
-	Lighting = "rbxassetid://132913436825910",
-	ReplicatedFirst = "rbxassetid://126822117638767",
-	ReplicatedStorage = "rbxassetid://104031931767443",
-	ServerScriptService = "rbxassetid://136735518411436",
-	ServerStorage = "rbxassetid://118652639044352",
-	StarterGui = "rbxassetid://107595899015921",
-	StarterPack = "rbxassetid://76258185633408",
-	StarterPlayer = "rbxassetid://86266969042913",
-	Teams = "rbxassetid://117463935246755",
-	SoundService = "rbxassetid://72897093236513",
-	Chat = "rbxassetid://114955412654347",
-	TextChatService = "rbxassetid://87416935361316",
-	Folder = "rbxassetid://128561269842092",
-	Model = "rbxassetid://87933729590726",
-	Part = "rbxassetid://112743888320890",
-	MeshPart = "rbxassetid://90426896344819",
-	UnionOperation = "rbxassetid://95378857664701",
-	Camera = "rbxassetid://93810147512862",
-	Terrain = "rbxassetid://85329496083885",
-	Humanoid = "rbxassetid://114453557731385",
-	ScreenGui = "rbxassetid://92538057547145",
-	Frame = "rbxassetid://131450547753387",
-	TextLabel = "rbxassetid://86434362178693",
-	TextButton = "rbxassetid://80520564949404",
-	ScrollingFrame = "rbxassetid://127224443412162",
-	RemoteEvent = "rbxassetid://105729402823534",
-	RemoteFunction = "rbxassetid://93095931138753",
-	BindableEvent = "rbxassetid://87711770888806",
-	BindableFunction = "rbxassetid://134420617216723",
-	Sound = "rbxassetid://115372837569798",
-	Accessory = "rbxassetid://86413944384376",
-	Animation = "rbxassetid://110469987384644",
-	Animator = "rbxassetid://93863552340828",
-	Attachment = "rbxassetid://129743641267801",
-	Backpack = "rbxassetid://115093791223976",
-	BillboardGui = "rbxassetid://139169626836400",
-	BloomEffect = "rbxassetid://91004658707794",
-	BlurEffect = "rbxassetid://113622165938733",
-	BodyColors = "rbxassetid://128167572411026",
-	BoolValue = "rbxassetid://97246559132245",
-	CanvasGroup = "rbxassetid://82113553330251",
-	ClientReplicator = "rbxassetid://89076020594839",
-	ColorCorrectionEffect = "rbxassetid://75473331268913",
-	CoreGui = "rbxassetid://124541609145020",
-	DepthOfFieldEffect = "rbxassetid://127468279080662",
-	ImageLabel = "rbxassetid://135936040356714",
-	PackageLink = "rbxassetid://104431825614148",
-	Pants = "rbxassetid://76447906950943",
-	ParticleEmitter = "rbxassetid://106345605887323",
-	Player = "rbxassetid://104882972170217",
-	ProximityPrompt = "rbxassetid://85643271212908",
-	Shirt = "rbxassetid://97933688854228",
-	Sky = "rbxassetid://133965557581877",
-	Sparkles = "rbxassetid://89553499472089",
-	SpawnLocation = "rbxassetid://72509093573001",
-	SunRaysEffect = "rbxassetid://80836453320262",
-	SurfaceGui = "rbxassetid://137662120206066",
-	Team = "rbxassetid://91839602956511",
-	TextBox = "rbxassetid://134658960812968",
-	Tool = "rbxassetid://97872752884264",
-	UIAspectRatioConstraint = "rbxassetid://97497300794946",
-	UICorner = "rbxassetid://79093275894945",
-	UIGradient = "rbxassetid://128458541656945",
-	UIListLayout = "rbxassetid://91328344404811",
-	UIPadding = "rbxassetid://73384600397797",
-	UIScale = "rbxassetid://81102129855737",
-	UIStroke = "rbxassetid://110710028005473",
-	WorldModel = "rbxassetid://104680585937770",
-	TouchTransmitter = "rbxassetid://128866968952934",
-	TouchInterest = "rbxassetid://128866968952934",
-	IntValue = "rbxassetid://90513140302953",
-	StringValue = "rbxassetid://90513140302953",
-	NumberValue = "rbxassetid://90513140302953",
-	ObjectValue = "rbxassetid://90513140302953",
-	CFrameValue = "rbxassetid://90513140302953",
-	Vector3Value = "rbxassetid://90513140302953",
-	Color3Value = "rbxassetid://90513140302953",
-	Beam = "rbxassetid://88447431228365",
-	Trail = "rbxassetid://75991119864367",
-	Fire = "rbxassetid://102803052930788",
-	Smoke = "rbxassetid://109359951229664",
-	Highlight = "rbxassetid://116303919869287",
-	ClickDetector = "rbxassetid://119558992117195",
-	Weld = "rbxassetid://81188246437569",
-	WeldConstraint = "rbxassetid://120154879963280",
-	Motor6D = "rbxassetid://82089661190601",
-	SpecialMesh = "rbxassetid://85790740693570",
-	BlockMesh = "rbxassetid://133779748861041",
-	CharacterMesh = "rbxassetid://83599097909955",
-	Decal = "rbxassetid://83184316604423",
-	Texture = "rbxassetid://116048045527191",
-	PointLight = "rbxassetid://73524061383285",
-	SpotLight = "",
-	SurfaceLight = "rbxassetid://86151850320917",
-	ForceField = "rbxassetid://71592791960803",
-	ShirtGraphic = "rbxassetid://80302090647763",
-	VehicleSeat = "rbxassetid://73791780131514",
-	Seat = "",
-	ImageButton = "rbxassetid://87044266659330",
-	ViewportFrame = "rbxassetid://104298524124060",
-	VideoFrame = "rbxassetid://74205513949846",
-	UIGridLayout = "rbxassetid://111442285057973",
-	UITableLayout = "rbxassetid://72305665200094",
-	UIPageLayout = "rbxassetid://104051306658652",
-	Configuration = "",
-	HopperBin = "",
-	Message = "",
-	Hint = "",
-	PlayerGui = "rbxassetid://128866968952934",
-	PlayerScripts = "rbxassetid://128866968952934",
+	Script = "rbxassetid://129118857922530", LocalScript = "rbxassetid://83057587181903",
+	ModuleScript = "rbxassetid://110222964026650", Workspace = "rbxassetid://99346494037526",
+	Players = "rbxassetid://139869266684764", Lighting = "rbxassetid://132913436825910",
+	ReplicatedFirst = "rbxassetid://126822117638767", ReplicatedStorage = "rbxassetid://104031931767443",
+	ServerScriptService = "rbxassetid://136735518411436", ServerStorage = "rbxassetid://118652639044352",
+	StarterGui = "rbxassetid://107595899015921", StarterPack = "rbxassetid://76258185633408",
+	StarterPlayer = "rbxassetid://86266969042913", Teams = "rbxassetid://117463935246755",
+	SoundService = "rbxassetid://72897093236513", Chat = "rbxassetid://114955412654347",
+	TextChatService = "rbxassetid://87416935361316", Folder = "rbxassetid://128561269842092",
+	Model = "rbxassetid://87933729590726", Part = "rbxassetid://112743888320890",
+	MeshPart = "rbxassetid://90426896344819", UnionOperation = "rbxassetid://95378857664701",
+	Camera = "rbxassetid://93810147512862", Terrain = "rbxassetid://85329496083885",
+	Humanoid = "rbxassetid://114453557731385", ScreenGui = "rbxassetid://92538057547145",
+	Frame = "rbxassetid://131450547753387", TextLabel = "rbxassetid://86434362178693",
+	TextButton = "rbxassetid://80520564949404", ScrollingFrame = "rbxassetid://127224443412162",
+	RemoteEvent = "rbxassetid://105729402823534", RemoteFunction = "rbxassetid://93095931138753",
+	BindableEvent = "rbxassetid://87711770888806", BindableFunction = "rbxassetid://134420617216723",
+	Sound = "rbxassetid://115372837569798", Accessory = "rbxassetid://86413944384376",
+	Animation = "rbxassetid://110469987384644", Animator = "rbxassetid://93863552340828",
+	Attachment = "rbxassetid://129743641267801", Backpack = "rbxassetid://115093791223976",
+	BillboardGui = "rbxassetid://139169626836400", BloomEffect = "rbxassetid://91004658707794",
+	BlurEffect = "rbxassetid://113622165938733", BodyColors = "rbxassetid://128167572411026",
+	BoolValue = "rbxassetid://97246559132245", CanvasGroup = "rbxassetid://82113553330251",
+	ClientReplicator = "rbxassetid://89076020594839", ColorCorrectionEffect = "rbxassetid://75473331268913",
+	CoreGui = "rbxassetid://124541609145020", DepthOfFieldEffect = "rbxassetid://127468279080662",
+	ImageLabel = "rbxassetid://135936040356714", PackageLink = "rbxassetid://104431825614148",
+	Pants = "rbxassetid://76447906950943", ParticleEmitter = "rbxassetid://106345605887323",
+	Player = "rbxassetid://104882972170217", ProximityPrompt = "rbxassetid://85643271212908",
+	Shirt = "rbxassetid://97933688854228", Sky = "rbxassetid://133965557581877",
+	Sparkles = "rbxassetid://89553499472089", SpawnLocation = "rbxassetid://72509093573001",
+	SunRaysEffect = "rbxassetid://80836453320262", SurfaceGui = "rbxassetid://137662120206066",
+	Team = "rbxassetid://91839602956511", TextBox = "rbxassetid://134658960812968",
+	Tool = "rbxassetid://97872752884264", UIAspectRatioConstraint = "rbxassetid://97497300794946",
+	UICorner = "rbxassetid://79093275894945", UIGradient = "rbxassetid://128458541656945",
+	UIListLayout = "rbxassetid://91328344404811", UIPadding = "rbxassetid://73384600397797",
+	UIScale = "rbxassetid://81102129855737", UIStroke = "rbxassetid://110710028005473",
+	WorldModel = "rbxassetid://104680585937770", TouchTransmitter = "rbxassetid://128866968952934",
+	TouchInterest = "rbxassetid://128866968952934", IntValue = "rbxassetid://90513140302953",
+	StringValue = "rbxassetid://90513140302953", NumberValue = "rbxassetid://90513140302953",
+	ObjectValue = "rbxassetid://90513140302953", CFrameValue = "rbxassetid://90513140302953",
+	Vector3Value = "rbxassetid://90513140302953", Color3Value = "rbxassetid://90513140302953",
+	Beam = "rbxassetid://88447431228365", Trail = "rbxassetid://75991119864367",
+	Fire = "rbxassetid://102803052930788", Smoke = "rbxassetid://109359951229664",
+	Highlight = "rbxassetid://116303919869287", ClickDetector = "rbxassetid://119558992117195",
+	Weld = "rbxassetid://81188246437569", WeldConstraint = "rbxassetid://120154879963280",
+	Motor6D = "rbxassetid://82089661190601", SpecialMesh = "rbxassetid://85790740693570",
+	BlockMesh = "rbxassetid://133779748861041", CharacterMesh = "rbxassetid://83599097909955",
+	Decal = "rbxassetid://83184316604423", Texture = "rbxassetid://116048045527191",
+	PointLight = "rbxassetid://73524061383285", SpotLight = "",
+	SurfaceLight = "rbxassetid://86151850320917", ForceField = "rbxassetid://71592791960803",
+	ShirtGraphic = "rbxassetid://80302090647763", VehicleSeat = "rbxassetid://73791780131514",
+	Seat = "", ImageButton = "rbxassetid://87044266659330", ViewportFrame = "rbxassetid://104298524124060",
+	VideoFrame = "rbxassetid://74205513949846", UIGridLayout = "rbxassetid://111442285057973",
+	UITableLayout = "rbxassetid://72305665200094", UIPageLayout = "rbxassetid://104051306658652",
+	Configuration = "", HopperBin = "", Message = "", Hint = "",
+	PlayerGui = "rbxassetid://128866968952934", PlayerScripts = "rbxassetid://128866968952934",
 	StarterGear = "rbxassetid://128866968952934",
 }
 
@@ -256,33 +172,12 @@ do
 		Script = { C(90, 169, 230), "S" }, LocalScript = { C(108, 192, 112), "L" },
 		ModuleScript = { C(181, 138, 230), "M" }, Folder = { C(230, 195, 90), "F" },
 		RemoteEvent = { C(240, 200, 90), "E" }, RemoteFunction = { C(240, 160, 90), "F" },
-		BindableEvent = { C(200, 200, 120), "E" }, BindableFunction = { C(200, 170, 120), "F" },
-		Model = { C(140, 160, 184), "M" }, Part = { C(160, 165, 170), "P" }, MeshPart = { C(160, 165, 170), "P" },
-		Workspace = { C(86, 156, 214), "W" }, Players = { C(120, 180, 240), "P" }, Player = { C(120, 180, 240), "P" },
-		Lighting = { C(255, 214, 102), "L" }, Teams = { C(220, 120, 160), "T" }, Team = { C(220, 120, 160), "T" },
-		CoreGui = { C(120, 160, 240), "G" }, ScreenGui = { C(120, 160, 240), "G" },
-		Frame = { C(100, 170, 240), "U" }, TextLabel = { C(100, 170, 240), "T" }, TextButton = { C(100, 170, 240), "B" },
-		ImageButton = { C(100, 170, 240), "B" }, ImageLabel = { C(100, 170, 240), "I" },
-		ViewportFrame = { C(100, 170, 240), "V" }, VideoFrame = { C(100, 170, 240), "V" },
+		Model = { C(140, 160, 184), "M" }, Part = { C(160, 165, 170), "P" },
+		Workspace = { C(86, 156, 214), "W" }, Players = { C(120, 180, 240), "P" },
+		Lighting = { C(255, 214, 102), "L" }, Teams = { C(220, 120, 160), "T" },
+		ScreenGui = { C(120, 160, 240), "G" }, Frame = { C(100, 170, 240), "U" },
+		TextLabel = { C(100, 170, 240), "T" }, TextButton = { C(100, 170, 240), "B" },
 		Humanoid = { C(240, 170, 110), "H" }, Tool = { C(200, 150, 90), "T" },
-		ClickDetector = { C(100, 180, 220), "C" }, TouchInterest = { C(100, 180, 220), "T" },
-		TouchTransmitter = { C(100, 180, 220), "T" }, ProximityPrompt = { C(100, 200, 180), "P" },
-		Beam = { C(180, 200, 255), "B" }, Trail = { C(180, 200, 255), "T" },
-		Fire = { C(255, 140, 80), "F" }, Smoke = { C(180, 180, 180), "S" }, ParticleEmitter = { C(240, 160, 120), "P" },
-		Highlight = { C(255, 200, 80), "H" }, ForceField = { C(120, 200, 255), "F" },
-		Weld = { C(150, 150, 160), "W" }, WeldConstraint = { C(150, 150, 160), "W" }, Motor6D = { C(150, 150, 160), "M" },
-		PointLight = { C(255, 230, 120), "L" }, SurfaceLight = { C(255, 230, 120), "L" }, SpotLight = { C(255, 230, 120), "L" },
-		Decal = { C(160, 140, 200), "D" }, Texture = { C(160, 140, 200), "T" },
-		SpecialMesh = { C(140, 160, 200), "M" }, BlockMesh = { C(140, 160, 200), "M" }, CharacterMesh = { C(140, 160, 200), "M" },
-		VehicleSeat = { C(180, 160, 100), "V" }, Seat = { C(180, 160, 100), "S" },
-		BoolValue = { C(120, 200, 160), "B" }, IntValue = { C(120, 200, 160), "V" }, StringValue = { C(120, 200, 160), "V" },
-		NumberValue = { C(120, 200, 160), "V" }, ObjectValue = { C(120, 200, 160), "V" },
-		UICorner = { C(150, 130, 220), "U" }, UIListLayout = { C(150, 130, 220), "U" }, UIGridLayout = { C(150, 130, 220), "U" },
-		UIPadding = { C(150, 130, 220), "U" }, UIStroke = { C(150, 130, 220), "U" }, UIGradient = { C(150, 130, 220), "U" },
-		UIPageLayout = { C(150, 130, 220), "U" }, UITableLayout = { C(150, 130, 220), "U" }, UIScale = { C(150, 130, 220), "U" },
-		Sound = { C(230, 130, 170), "S" }, Animation = { C(190, 130, 210), "A" }, Animator = { C(190, 130, 210), "A" },
-		Accessory = { C(180, 140, 200), "A" }, Shirt = { C(180, 140, 200), "S" }, Pants = { C(180, 140, 200), "P" },
-		ShirtGraphic = { C(180, 140, 200), "S" }, BodyColors = { C(180, 140, 200), "B" },
 	}
 end
 
@@ -299,34 +194,22 @@ H.Fn.uiFont = function(obj, bold)
 	local face = bold and uiBold or uiRegular
 	if face and pcall(function() obj.FontFace = face end) then return end
 	pcall(function()
-		if bold then
-			obj.Font = Enum.Font.GothamBold
-		else
-			obj.Font = Enum.Font.Gotham
-		end
+		obj.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
 	end)
 end
-
 H.Fn.codeFont = function(obj)
 	if codeFace and pcall(function() obj.FontFace = codeFace end) then return end
 	pcall(function() obj.Font = Enum.Font.Code end)
 end
-
 H.Fn.tween = function(obj, t, props)
 	local tw = TweenService:Create(obj, TweenInfo.new(t or 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
 	tw:Play()
 	return tw
 end
-
 H.Fn.hover = function(btn, base, hi)
-	btn.MouseEnter:Connect(function()
-		H.Fn.tween(btn, 0.1, { BackgroundColor3 = hi })
-	end)
-	btn.MouseLeave:Connect(function()
-		H.Fn.tween(btn, 0.1, { BackgroundColor3 = base })
-	end)
+	btn.MouseEnter:Connect(function() H.Fn.tween(btn, 0.1, { BackgroundColor3 = hi }) end)
+	btn.MouseLeave:Connect(function() H.Fn.tween(btn, 0.1, { BackgroundColor3 = base }) end)
 end
-
 H.Fn.create = function(class, props, kids)
 	local inst = Instance.new(class)
 	local parent, fontKind
@@ -342,21 +225,13 @@ H.Fn.create = function(class, props, kids)
 	if parent then inst.Parent = parent end
 	return inst
 end
-
-H.Fn.corner = function(r)
-	return H.Fn.create("UICorner", { CornerRadius = UDim.new(0, r or 2) })
-end
-
-H.Fn.stroke = function(t, c)
-	return H.Fn.create("UIStroke", { Color = c or H.Col.border, Transparency = t or 0.5, Thickness = 1 })
-end
-
+H.Fn.corner = function(r) return H.Fn.create("UICorner", { CornerRadius = UDim.new(0, r or 2) }) end
+H.Fn.stroke = function(t, c) return H.Fn.create("UIStroke", { Color = c or H.Col.border, Transparency = t or 0.5, Thickness = 1 }) end
 H.Fn.bind = function(sig, fn)
 	local c = sig:Connect(fn)
 	table.insert(H.Global, c)
 	return c
 end
-
 H.Fn.mount = function(gui)
 	local order = {}
 	if typeof(gethui) == "function" then table.insert(order, gethui) end
@@ -366,14 +241,12 @@ H.Fn.mount = function(gui)
 		if pcall(function() gui.Parent = get() end) and gui.Parent then return end
 	end
 end
-
 H.Fn.clipboard = function(text)
 	text = tostring(text or "")
 	if typeof(setclipboard) == "function" then return pcall(setclipboard, text) end
 	if typeof(toclipboard) == "function" then return pcall(toclipboard, text) end
 	return false
 end
-
 H.Fn.ensureFolders = function()
 	if typeof(makefolder) ~= "function" then return end
 	pcall(function()
@@ -383,7 +256,6 @@ H.Fn.ensureFolders = function()
 		end
 	end)
 end
-
 H.Fn.loadConfig = function()
 	H.Fn.ensureFolders()
 	if typeof(readfile) ~= "function" or typeof(isfile) ~= "function" then return end
@@ -398,26 +270,20 @@ H.Fn.loadConfig = function()
 				if data.Simplified ~= nil then H.State.Simplified = data.Simplified end
 				if data.BetaScripts ~= nil then H.State.BetaScripts = data.BetaScripts end
 				if data.BetaRemotes ~= nil then H.State.BetaRemotes = data.BetaRemotes end
-				if data.SpyOn ~= nil and H.State.BetaRemotes then H.State.SpyOn = data.SpyOn end
 			end
 		end
 	end)
 end
-
 H.Fn.saveConfig = function()
 	H.Fn.ensureFolders()
 	if typeof(writefile) ~= "function" then return end
 	pcall(function()
 		writefile(H.ConfigFile, HttpService:JSONEncode({
-			Theme = H.State.Theme,
-			Simplified = H.State.Simplified,
-			BetaScripts = H.State.BetaScripts,
-			BetaRemotes = H.State.BetaRemotes,
-			SpyOn = H.State.SpyOn,
+			Theme = H.State.Theme, Simplified = H.State.Simplified,
+			BetaScripts = H.State.BetaScripts, BetaRemotes = H.State.BetaRemotes,
 		}))
 	end)
 end
-
 H.Fn.smartDecompile = function(inst)
 	if not inst then return nil, "nil" end
 	if not inst:IsA("LuaSourceContainer") then return nil, "not script" end
@@ -429,19 +295,15 @@ H.Fn.smartDecompile = function(inst)
 	end
 	return nil, "unavailable"
 end
-
 H.Fn.isGameScript = function(s)
 	if not s or not s:IsA("LuaSourceContainer") then return false end
 	if s:IsDescendantOf(game) then
-		local root = s:FindFirstAncestorOfClass("DataModel")
-		return root == game
+		return s:FindFirstAncestorOfClass("DataModel") == game
 	end
 	return false
 end
-
 H.Fn.collectGameScripts = function()
-	local list = {}
-	local seen = {}
+	local list, seen = {}, {}
 	local function add(s)
 		if s and not seen[s] and H.Fn.isGameScript(s) then
 			seen[s] = true
@@ -467,7 +329,6 @@ H.Fn.collectGameScripts = function()
 	end
 	return list
 end
-
 H.Fn.escape = function(s)
 	return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
@@ -477,7 +338,7 @@ do
 		["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true, ["elseif"] = true, ["end"] = true,
 		["false"] = true, ["for"] = true, ["function"] = true, ["if"] = true, ["in"] = true, ["local"] = true,
 		["nil"] = true, ["not"] = true, ["or"] = true, ["repeat"] = true, ["return"] = true, ["then"] = true,
-		["true"] = true, ["until"] = true, ["while"] = true, ["continue"] = true,
+		["true"] = true, ["until"] = true, ["while"] = true,
 	}
 	H.Fn.highlight = function(source)
 		if not source or source == "" then return "" end
@@ -519,6 +380,111 @@ do
 		end
 		return table.concat(lines, "\n")
 	end
+end
+
+H.Fn.serialize = function(v, depth, seen)
+	depth = depth or 0
+	seen = seen or {}
+	if depth > 4 then return "..." end
+	local t = typeof(v)
+	if t == "nil" then return "nil"
+	elseif t == "boolean" then return tostring(v)
+	elseif t == "number" then
+		if v ~= v then return "0/0"
+		elseif v == math.huge then return "math.huge"
+		elseif v == -math.huge then return "-math.huge" end
+		return tostring(v)
+	elseif t == "string" then
+		local s = v
+		if #s > 240 then s = s:sub(1, 240) .. "..." end
+		s = s:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\r", "\\r"):gsub("\t", "\\t")
+		return '"' .. s .. '"'
+	elseif t == "Instance" then
+		local ok, path = pcall(function() return v:GetFullName() end)
+		if ok and path then
+			if path:sub(1, 5) == "game." then return path end
+			return "game." .. path
+		end
+		return 'Instance.new("' .. v.ClassName .. '")'
+	elseif t == "Vector3" then
+		return string.format("Vector3.new(%g, %g, %g)", v.X, v.Y, v.Z)
+	elseif t == "Vector2" then
+		return string.format("Vector2.new(%g, %g)", v.X, v.Y)
+	elseif t == "CFrame" then
+		local x,y,z,a,b,c,d,e,f,g,h,i = v:GetComponents()
+		return string.format("CFrame.new(%g, %g, %g, %g, %g, %g, %g, %g, %g, %g, %g, %g)", x,y,z,a,b,c,d,e,f,g,h,i)
+	elseif t == "Color3" then
+		return string.format("Color3.new(%g, %g, %g)", v.R, v.G, v.B)
+	elseif t == "UDim" then
+		return string.format("UDim.new(%g, %g)", v.Scale, v.Offset)
+	elseif t == "UDim2" then
+		return string.format("UDim2.new(%g, %g, %g, %g)", v.X.Scale, v.X.Offset, v.Y.Scale, v.Y.Offset)
+	elseif t == "EnumItem" then
+		return "Enum." .. v.EnumType.Name .. "." .. v.Name
+	elseif t == "BrickColor" then
+		return "BrickColor.new(" .. v.Number .. ")"
+	elseif t == "Ray" then
+		return string.format("Ray.new(%s, %s)", H.Fn.serialize(v.Origin, depth+1, seen), H.Fn.serialize(v.Direction, depth+1, seen))
+	elseif t == "TweenInfo" then
+		return string.format("TweenInfo.new(%g, Enum.EasingStyle.%s, Enum.EasingDirection.%s, %d, %s, %g)", v.Time, v.EasingStyle.Name, v.EasingDirection.Name, v.RepeatCount, tostring(v.Reverses), v.DelayTime)
+	elseif t == "NumberRange" then
+		return string.format("NumberRange.new(%g, %g)", v.Min, v.Max)
+	elseif t == "table" then
+		if seen[v] then return "{}" end
+		seen[v] = true
+		local parts = {}
+		local count = 0
+		for k, val in pairs(v) do
+			count += 1
+			if count > 50 then
+				table.insert(parts, "...")
+				break
+			end
+			local key
+			if type(k) == "string" and k:match("^[%a_][%w_]*$") then
+				key = k
+			else
+				key = "[" .. H.Fn.serialize(k, depth+1, seen) .. "]"
+			end
+			table.insert(parts, key .. " = " .. H.Fn.serialize(val, depth+1, seen))
+		end
+		return "{" .. table.concat(parts, ", ") .. "}"
+	elseif t == "function" then
+		return "function() end"
+	else
+		local ok, s = pcall(tostring, v)
+		return ok and s or ("--[[unknown " .. tostring(t) .. "]]")
+	end
+end
+
+H.Fn.getCaller = function()
+	if typeof(debug) == "table" and typeof(debug.info) == "function" then
+		for i = 3, 15 do
+			local ok, src, line = pcall(function() return debug.info(i, "sl") end)
+			if ok and src then
+				local s = tostring(src)
+				if s ~= "[C]" and s:sub(1, 1) ~= "[" then
+					local callerName = s
+					if typeof(getscriptfromthread) == "function" then
+						local ok2, scr = pcall(getscriptfromthread, i)
+						if ok2 and scr and typeof(scr) == "Instance" then
+							local ok3, path = pcall(function() return scr:GetFullName() end)
+							if ok3 and path then callerName = path end
+						end
+					end
+					return callerName .. ":" .. tostring(line or 0)
+				end
+			end
+		end
+	end
+	if typeof(getcallingscript) == "function" then
+		local ok, scr = pcall(getcallingscript)
+		if ok and scr and typeof(scr) == "Instance" then
+			local ok2, path = pcall(function() return scr:GetFullName() end)
+			if ok2 and path then return path end
+		end
+	end
+	return "?"
 end
 
 H.Fn.loadConfig()
@@ -600,8 +566,7 @@ local Body = H.Fn.create("Frame", {
 	BackgroundTransparency = 1, Parent = Main,
 })
 
-local Pages = {}
-local TabButtons = {}
+local Pages, TabButtons = {}, {}
 
 H.Fn.makePage = function(name)
 	local page = H.Fn.create("Frame", {
@@ -611,7 +576,6 @@ H.Fn.makePage = function(name)
 	Pages[name] = page
 	return page
 end
-
 H.Fn.switchTab = function(name)
 	H.State.Tab = name
 	for n, page in pairs(Pages) do page.Visible = (n == name) end
@@ -620,7 +584,6 @@ H.Fn.switchTab = function(name)
 		btn.TextColor3 = (n == name) and H.Col.text or H.Col.dim
 	end
 end
-
 H.Fn.makeTab = function(name)
 	local btn = H.Fn.create("TextButton", {
 		Size = UDim2.fromOffset(88, 22), Position = UDim2.new(0, 8, 0.5, -11),
@@ -632,15 +595,12 @@ H.Fn.makeTab = function(name)
 	H.Fn.hover(btn, H.Col.tab, H.Col.panelHi)
 	return btn
 end
-
 H.Fn.refreshTabs = function()
 	local order = { "Explorer" }
 	if H.State.BetaScripts then table.insert(order, "Scripts") end
 	if H.State.BetaRemotes then table.insert(order, "Remotes") end
 	table.insert(order, "Settings")
-	for name, btn in pairs(TabButtons) do
-		btn.Visible = false
-	end
+	for name, btn in pairs(TabButtons) do btn.Visible = false end
 	for i, name in ipairs(order) do
 		local btn = TabButtons[name]
 		if btn then
@@ -685,9 +645,7 @@ local ExplorerScroll = H.Fn.create("ScrollingFrame", {
 	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
 	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = Left,
-}, {
-	H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
-})
+}, { H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }) })
 
 local Mid = H.Fn.create("Frame", {
 	Size = UDim2.new(0.28, -4, 1, 0), Position = UDim2.new(0.30, 4, 0, 0),
@@ -705,9 +663,7 @@ local PropsScroll = H.Fn.create("ScrollingFrame", {
 	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
 	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = Mid,
-}, {
-	H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }),
-})
+}, { H.Fn.create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }) })
 
 local Right = H.Fn.create("Frame", {
 	Size = UDim2.new(0.42, 0, 1, 0), Position = UDim2.new(0.58, 4, 0, 0),
@@ -817,49 +773,61 @@ H.Fn.create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left, Parent = PageRemotes,
 }, { H.Fn.corner(2) })
 
-local RemoteScroll = H.Fn.create("ScrollingFrame", {
-	Size = UDim2.new(1, -8, 1, -90), Position = UDim2.new(0, 4, 0, 28),
-	BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, ScrollBarThickness = 3,
-	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = PageRemotes,
-}, {
-	H.Fn.corner(2), H.Fn.stroke(0.55),
-	H.Fn.create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }),
-	H.Fn.create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 6) }),
-})
-
 local SpyControlBar = H.Fn.create("Frame", {
-	Size = UDim2.new(1, -8, 0, 26), Position = UDim2.new(0, 4, 0, 0),
+	Size = UDim2.new(1, -8, 0, 26), Position = UDim2.new(0, 4, 0, 28),
 	BackgroundColor3 = H.Col.panelHi, BorderSizePixel = 0, Parent = PageRemotes,
 }, { H.Fn.corner(2) })
 
 local SpyToggleBtn = H.Fn.create("TextButton", {
-	Size = UDim2.fromOffset(80, 20), Position = UDim2.new(0, 4, 0.5, -10),
-	BackgroundColor3 = H.State.SpyOn and H.Col.green or H.Col.button, BorderSizePixel = 0,
-	Text = H.State.SpyOn and "Spy ON" or "Spy OFF", TextColor3 = H.Col.text,
-	FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
+	Size = UDim2.fromOffset(72, 20), Position = UDim2.new(0, 4, 0.5, -10),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Spy OFF",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
 }, { H.Fn.corner(2) })
-H.Fn.hover(SpyToggleBtn, H.State.SpyOn and H.Col.green or H.Col.button, H.Col.buttonHi)
+H.Fn.hover(SpyToggleBtn, H.Col.button, H.Col.buttonHi)
+
+local SpyCopyScriptBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(80, 20), Position = UDim2.new(0, 82, 0.5, -10),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Copy Script",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
+}, { H.Fn.corner(2) })
+H.Fn.hover(SpyCopyScriptBtn, H.Col.button, H.Col.buttonHi)
 
 local SpyBlockBtn = H.Fn.create("TextButton", {
-	Size = UDim2.fromOffset(80, 20), Position = UDim2.new(0, 90, 0.5, -10),
-	BackgroundColor3 = H.Col.button, BorderSizePixel = 0,
-	Text = "Block Remote", TextColor3 = H.Col.text,
-	FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
+	Size = UDim2.fromOffset(80, 20), Position = UDim2.new(0, 168, 0.5, -10),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Block Remote",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
 }, { H.Fn.corner(2) })
 H.Fn.hover(SpyBlockBtn, H.Col.button, H.Col.buttonHi)
 
+local SpyBlockNameBtn = H.Fn.create("TextButton", {
+	Size = UDim2.fromOffset(80, 20), Position = UDim2.new(0, 254, 0.5, -10),
+	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Block Name",
+	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
+}, { H.Fn.corner(2) })
+H.Fn.hover(SpyBlockNameBtn, H.Col.button, H.Col.buttonHi)
+
 local SpyClearBtn = H.Fn.create("TextButton", {
-	Size = UDim2.fromOffset(70, 20), Position = UDim2.new(0, 176, 0.5, -10),
+	Size = UDim2.fromOffset(60, 20), Position = UDim2.new(0, 340, 0.5, -10),
 	BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "Clear",
 	TextColor3 = H.Col.text, FontKind = "bold", TextSize = 10, Parent = SpyControlBar,
 }, { H.Fn.corner(2) })
 H.Fn.hover(SpyClearBtn, H.Col.button, H.Col.buttonHi)
 
 local SpyStatus = H.Fn.create("TextLabel", {
-	Size = UDim2.new(0, 250, 0, 20), Position = UDim2.new(0, 252, 0.5, -10), BackgroundTransparency = 1,
+	Size = UDim2.new(0, 200, 0, 20), Position = UDim2.new(0, 406, 0.5, -10), BackgroundTransparency = 1,
 	Text = "Spy disabled", TextColor3 = H.Col.dim, FontKind = "ui", TextSize = 10,
 	TextXAlignment = Enum.TextXAlignment.Left, Parent = SpyControlBar,
+})
+
+local RemoteScroll = H.Fn.create("ScrollingFrame", {
+	Size = UDim2.new(1, -8, 1, -86), Position = UDim2.new(0, 4, 0, 58),
+	BackgroundColor3 = H.Col.panel, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = H.Col.button, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = PageRemotes,
+}, {
+	H.Fn.corner(2), H.Fn.stroke(0.55),
+	H.Fn.create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }),
+	H.Fn.create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }),
 })
 
 H.Fn.create("TextLabel", {
@@ -911,7 +879,6 @@ H.Fn.makeSwitch = function(y, on)
 	}, { H.Fn.create("UICorner", { CornerRadius = UDim.new(0.2, 0) }) })
 	return track, knob
 end
-
 H.Fn.setSwitch = function(track, knob, on)
 	track.BackgroundColor3 = on and H.Col.green or H.Col.button
 	H.Fn.tween(knob, 0.12, {
@@ -948,11 +915,8 @@ local BetaScriptsBtn, BetaScriptsKnob = H.Fn.makeSwitch(124, H.State.BetaScripts
 settingsRow(160, "Remote spy tab")
 local BetaRemotesBtn, BetaRemotesKnob = H.Fn.makeSwitch(160, H.State.BetaRemotes)
 
-settingsRow(196, "Remote spy active")
-local SpyCfgBtn, SpyKnob = H.Fn.makeSwitch(196, H.State.SpyOn and H.State.BetaRemotes)
-
 H.Fn.create("TextLabel", {
-	Size = UDim2.new(1, 0, 0, 70), Position = UDim2.new(0, 0, 0, 236), BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 70), Position = UDim2.new(0, 0, 0, 210), BackgroundTransparency = 1,
 	Text = "Beta options are experimental.\nStorage:\n  hexacompiler/rblxPlaces - Scripts - rbxmxObjects - Configs",
 	TextColor3 = H.Col.dim, FontKind = "code", TextSize = 12,
 	TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = SettingsBody,
@@ -1287,152 +1251,175 @@ SaveScriptBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-H.Fn.serializeValue = function(v, depth)
-	depth = depth or 0
-	if depth > 3 then return "..." end
-	local t = typeof(v)
-	if t == "Instance" then
-		local ok, path = pcall(function() return v:GetFullName() end)
-		return path or v.Name
-	elseif t == "string" then
-		return string.format("%q", v:sub(1, 80))
-	elseif t == "number" or t == "boolean" then
-		return tostring(v)
-	elseif t == "table" then
-		local parts = {}
-		local count = 0
-		for k, val in pairs(v) do
-			count += 1
-			if count > 10 then
-				table.insert(parts, "...")
-				break
-			end
-			table.insert(parts, tostring(k) .. "=" .. H.Fn.serializeValue(val, depth + 1))
-		end
-		return "{" .. table.concat(parts, ", ") .. "}"
-	elseif t == "Vector3" or t == "CFrame" or t == "Color3" or t == "UDim2" or t == "EnumItem" then
-		return tostring(v)
-	else
-		return tostring(v)
-	end
-end
-
-H.Fn.formatArgs = function(args)
-	local parts = {}
-	for i, a in ipairs(args or {}) do
-		parts[i] = H.Fn.serializeValue(a, 0)
-	end
-	return table.concat(parts, ", ")
-end
-
-H.Fn.getCallerInfo = function()
-	if typeof(debug) == "table" and typeof(debug.info) == "function" then
-		local ok, src, line = pcall(function()
-			return debug.info(3, "sl")
-		end)
-		if ok then
-			local name = tostring(src)
-			local ok2, script = pcall(function() return getscriptfromthread(debug.info(3, "t")) end)
-			if ok2 and script then
-				name = script:GetFullName()
-			end
-			return name, line
-		end
-	end
-	return "?", 0
-end
-
 H.Fn.addSpyLog = function(kind, remote, args, caller)
 	if not H.State.SpyOn then return end
 	H.State.SpyLogs += 1
 	H.State.SpyLogSeq += 1
 	local seq = H.State.SpyLogSeq
-	local argStr = H.Fn.formatArgs(args)
-	local name = "?"
-	pcall(function() name = remote:GetFullName() end)
-	local callerText = caller and (caller .. ":" .. tostring(0)) or "?"
-	local blocked = H.State.SpyBlocked[remote]
-	local color = kind == "FireServer" and H.Col.yellow or H.Col.text
+	local argStr = ""
+	pcall(function()
+		local parts = {}
+		for i, a in ipairs(args or {}) do
+			parts[i] = H.Fn.serialize(a, 0, {})
+		end
+		argStr = table.concat(parts, ", ")
+	end)
+	local path = "?"
+	pcall(function() path = remote:GetFullName() end)
+	local blocked = H.State.SpyBlocked[remote] or H.State.SpyBlocked["name:" .. remote.Name]
+	local color = kind == "FireServer" and H.Col.yellow or Color3.fromRGB(180, 160, 240)
 	if blocked then color = H.Col.red end
 
-	local label = H.Fn.create("TextLabel", {
-		Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-		Text = string.format("[%s] %s(%s)\n  Caller: %s%s", kind, name, argStr, callerText, blocked and " [BLOCKED]" or ""),
-		TextColor3 = color, FontKind = "code", TextSize = 11,
-		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
+	local row = H.Fn.create("TextButton", {
+		Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = H.Col.button, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
 		LayoutOrder = seq, Parent = RemoteScroll,
+	}, { H.Fn.corner(2), H.Fn.create("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }) })
+
+	local label = H.Fn.create("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+		Text = string.format("[%s] %s\n  Caller: %s\n  Args: %s%s",
+			kind, path, caller or "?", argStr,
+			blocked and "\n  [BLOCKED]" or ""),
+		TextColor3 = color, FontKind = "code", TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Parent = row,
 	})
-	H.State.SpyCallbacks[seq] = label
+
+	local scriptStr = "-- generated by hexacompiler remotespy\n"
+	if #args > 0 then
+		scriptStr = scriptStr .. "local args = {" .. argStr .. "}\n"
+		scriptStr = scriptStr .. string.format("%s:unpack(args)", path)
+		scriptStr = scriptStr:gsub(":unpack%(args%)", "")
+		local methodCall = kind == "FireServer" and ":FireServer(unpack(args))" or ":InvokeServer(unpack(args))"
+		scriptStr = "-- generated by hexacompiler remotespy\nlocal args = {" .. argStr .. "}\n" .. path .. methodCall
+	else
+		local methodCall = kind == "FireServer" and ":FireServer()" or ":InvokeServer()"
+		scriptStr = "-- generated by hexacompiler remotespy\n" .. path .. methodCall
+	end
+
+	H.State.SpyLogData[seq] = {
+		kind = kind, remote = remote, args = args, caller = caller,
+		script = scriptStr, row = row, label = label,
+	}
+
+	row.MouseButton1Click:Connect(function()
+		if H.State.SpyLastSelect and H.State.SpyLastSelect.row and H.State.SpyLastSelect.row.Parent then
+			H.State.SpyLastSelect.row.BackgroundColor3 = H.Col.button
+		end
+		local data = H.State.SpyLogData[seq]
+		H.State.SpyLastSelect = data
+		H.State.Selected = data.remote
+		row.BackgroundColor3 = H.Col.selected
+		SpyStatus.Text = "Selected: " .. kind .. " " .. path
+		SpyStatus.TextColor3 = H.Col.accent
+	end)
+
+	H.Fn.hover(row, H.Col.button, H.Col.buttonHi)
 end
 
 H.Fn.ensureSpy = function()
 	if H.State.SpyHooked then return true end
 	local hooked = false
 
-	if typeof(hookfunction) == "function" and typeof(clonefunction) == "function" then
-		local ok, err = pcall(function()
-			local tempRemote = Instance.new("RemoteEvent")
-			local tempFunc = Instance.new("RemoteFunction")
-			if tempRemote.FireServer then
-				H.State.OriginalFireServer = hookfunction(tempRemote.FireServer, clonefunction(function(self, ...)
-					if H.State.SpyOn then
-						local callerName = H.Fn.getCallerInfo()
-						task.defer(H.Fn.addSpyLog, "FireServer", self, {...}, callerName)
-						if H.State.SpyBlocked[self] then
-							return
-						end
-					end
-					return H.State.OriginalFireServer(self, ...)
-				end))
-			end
-			if tempFunc.InvokeServer then
-				H.State.OriginalInvokeServer = hookfunction(tempFunc.InvokeServer, clonefunction(function(self, ...)
-					if H.State.SpyOn then
-						local callerName = H.Fn.getCallerInfo()
-						task.defer(H.Fn.addSpyLog, "InvokeServer", self, {...}, callerName)
-						if H.State.SpyBlocked[self] then
-							return
-						end
-					end
-					return H.State.OriginalInvokeServer(self, ...)
-				end))
-			end
-			tempRemote:Destroy()
-			tempFunc:Destroy()
-			hooked = true
-		end)
-		if not ok then
-			warn("[hexacompiler] hookfunction failed:", err)
+	local function hookHandler(self, ...)
+		local method = typeof(getnamecallmethod) == "function" and getnamecallmethod() or ""
+		if not H.State.SpyOn then return end
+		if typeof(self) ~= "Instance" then return end
+		local kind
+		if self:IsA("RemoteEvent") and (method == "FireServer" or method == "fireServer") then
+			kind = "FireServer"
+		elseif self:IsA("RemoteFunction") and (method == "InvokeServer" or method == "invokeServer") then
+			kind = "InvokeServer"
+		else
+			return
+		end
+		if typeof(checkcaller) == "function" then
+			local ok, res = pcall(checkcaller)
+			if ok and res then return end
+		end
+		local args = { ... }
+		local caller = H.Fn.getCaller()
+		task.defer(H.Fn.addSpyLog, kind, self, args, caller)
+		if H.State.SpyBlocked[self] or H.State.SpyBlocked["name:" .. self.Name] then
+			return "__BLOCKED__"
 		end
 	end
 
-	if not hooked and typeof(getrawmetatable) == "function" and typeof(setreadonly) == "function" then
-		local ok, err = pcall(function()
+	if typeof(hookmetamethod) == "function" and typeof(newcclosure) == "function" then
+		local ok, old = pcall(function()
+			return hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+				local method = typeof(getnamecallmethod) == "function" and getnamecallmethod() or ""
+				if H.State.SpyOn and typeof(self) == "Instance" then
+					local kind
+					if self:IsA("RemoteEvent") and (method == "FireServer" or method == "fireServer") then
+						kind = "FireServer"
+					elseif self:IsA("RemoteFunction") and (method == "InvokeServer" or method == "invokeServer") then
+						kind = "InvokeServer"
+					end
+					if kind then
+						local skip = false
+						if typeof(checkcaller) == "function" then
+							local ok2, res = pcall(checkcaller)
+							if ok2 and res then skip = true end
+						end
+						if not skip then
+							local args = { ... }
+							local caller = H.Fn.getCaller()
+							task.defer(H.Fn.addSpyLog, kind, self, args, caller)
+							if H.State.SpyBlocked[self] or H.State.SpyBlocked["name:" .. self.Name] then
+								return
+							end
+						end
+					end
+				end
+				return old(self, ...)
+			end))
+		end)
+		if ok and old then
+			H.State.OriginalNamecall = function(...) return old(...) end
+			hooked = true
+		end
+	end
+
+	if not hooked and typeof(getrawmetatable) == "function" then
+		local ok = pcall(function()
 			local mt = getrawmetatable(game)
 			if not mt or not mt.__namecall then error("no namecall") end
 			local old = mt.__namecall
 			H.State.OriginalNamecall = old
 			if typeof(setreadonly) == "function" then setreadonly(mt, false) end
-			mt.__namecall = newcclosure(function(self, ...)
-				local method = getnamecallmethod()
+			local wrapper = function(self, ...)
+				local method = typeof(getnamecallmethod) == "function" and getnamecallmethod() or ""
 				if H.State.SpyOn and typeof(self) == "Instance" then
-					if method == "FireServer" or method == "InvokeServer" then
-						local args = { ... }
-						local callerName = H.Fn.getCallerInfo()
-						task.defer(H.Fn.addSpyLog, method, self, args, callerName)
-						if H.State.SpyBlocked[self] then
-							return
+					local kind
+					if self:IsA("RemoteEvent") and (method == "FireServer" or method == "fireServer") then
+						kind = "FireServer"
+					elseif self:IsA("RemoteFunction") and (method == "InvokeServer" or method == "invokeServer") then
+						kind = "InvokeServer"
+					end
+					if kind then
+						local skip = false
+						if typeof(checkcaller) == "function" then
+							local ok2, res = pcall(checkcaller)
+							if ok2 and res then skip = true end
+						end
+						if not skip then
+							local args = { ... }
+							local caller = H.Fn.getCaller()
+							task.defer(H.Fn.addSpyLog, kind, self, args, caller)
+							if H.State.SpyBlocked[self] or H.State.SpyBlocked["name:" .. self.Name] then
+								return
+							end
 						end
 					end
 				end
 				return old(self, ...)
-			end)
+			end
+			if typeof(newcclosure) == "function" then wrapper = newcclosure(wrapper) end
+			mt.__namecall = wrapper
 			if typeof(setreadonly) == "function" then setreadonly(mt, true) end
 			hooked = true
 		end)
-		if not ok then
-			warn("[hexacompiler] namecall hook failed:", err)
-		end
 	end
 
 	if hooked then
@@ -1444,37 +1431,42 @@ end
 H.Fn.toggleSpy = function()
 	if H.State.SpyOn then
 		H.State.SpyOn = false
-		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, false)
 		SpyToggleBtn.Text = "Spy OFF"
 		SpyToggleBtn.BackgroundColor3 = H.Col.button
 		SpyStatus.Text = "Spy disabled"
 		SpyStatus.TextColor3 = H.Col.dim
-		H.Fn.saveConfig()
 		H.Fn.notify("Remote spy OFF", H.Col.dim)
 		return
 	end
 	if H.Fn.ensureSpy() then
 		H.State.SpyOn = true
-		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, true)
 		SpyToggleBtn.Text = "Spy ON"
 		SpyToggleBtn.BackgroundColor3 = H.Col.green
-		SpyStatus.Text = "Spy active"
+		SpyStatus.Text = "Spy active (namecall)"
 		SpyStatus.TextColor3 = H.Col.green
-		H.Fn.saveConfig()
 		H.Fn.notify("Remote spy ON", H.Col.green)
 	else
+		SpyStatus.Text = "Hook failed"
+		SpyStatus.TextColor3 = H.Col.red
 		H.Fn.notify("Hook failed (executor unsupported)", H.Col.red)
 	end
 end
 
 SpyToggleBtn.MouseButton1Click:Connect(H.Fn.toggleSpy)
 
-SpyBlockBtn.MouseButton1Click:Connect(function()
-	if not H.State.Selected or not H.State.Selected:IsA("RemoteEvent") and not H.State.Selected:IsA("RemoteFunction") then
-		H.Fn.notify("Select a RemoteEvent/RemoteFunction first", H.Col.yellow)
-		return
+SpyCopyScriptBtn.MouseButton1Click:Connect(function()
+	if not H.State.SpyLastSelect then H.Fn.notify("Select a log first", H.Col.yellow) return end
+	if H.Fn.clipboard(H.State.SpyLastSelect.script) then
+		H.Fn.notify("Script copied", H.Col.green)
+	else
+		H.Fn.notify("No clipboard", H.Col.red)
 	end
-	local r = H.State.Selected
+end)
+
+SpyBlockBtn.MouseButton1Click:Connect(function()
+	if not H.State.SpyLastSelect then H.Fn.notify("Select a log first", H.Col.yellow) return end
+	local r = H.State.SpyLastSelect.remote
+	if not r then return end
 	if H.State.SpyBlocked[r] then
 		H.State.SpyBlocked[r] = nil
 		H.Fn.notify("Unblocked: " .. r.Name, H.Col.green)
@@ -1484,13 +1476,30 @@ SpyBlockBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
+SpyBlockNameBtn.MouseButton1Click:Connect(function()
+	if not H.State.SpyLastSelect then H.Fn.notify("Select a log first", H.Col.yellow) return end
+	local r = H.State.SpyLastSelect.remote
+	if not r then return end
+	local key = "name:" .. r.Name
+	if H.State.SpyBlocked[key] then
+		H.State.SpyBlocked[key] = nil
+		H.Fn.notify("Unblocked name: " .. r.Name, H.Col.green)
+	else
+		H.State.SpyBlocked[key] = true
+		H.Fn.notify("Blocked name: " .. r.Name, H.Col.red)
+	end
+end)
+
 SpyClearBtn.MouseButton1Click:Connect(function()
 	for _, c in ipairs(RemoteScroll:GetChildren()) do
-		if c:IsA("TextLabel") then c:Destroy() end
+		if c:IsA("TextButton") then c:Destroy() end
 	end
 	H.State.SpyLogs = 0
 	H.State.SpyLogSeq = 0
-	H.State.SpyCallbacks = {}
+	H.State.SpyLogData = {}
+	H.State.SpyLastSelect = nil
+	SpyStatus.Text = "Log cleared"
+	SpyStatus.TextColor3 = H.Col.dim
 end)
 
 SimpleBtn.MouseButton1Click:Connect(function()
@@ -1514,21 +1523,14 @@ BetaRemotesBtn.MouseButton1Click:Connect(function()
 	H.Fn.setSwitch(BetaRemotesBtn, BetaRemotesKnob, H.State.BetaRemotes)
 	if not H.State.BetaRemotes then
 		H.State.SpyOn = false
-		H.Fn.setSwitch(SpyCfgBtn, SpyKnob, false)
+		SpyToggleBtn.Text = "Spy OFF"
+		SpyToggleBtn.BackgroundColor3 = H.Col.button
 		SpyStatus.Text = "Spy disabled"
 		SpyStatus.TextColor3 = H.Col.dim
 	end
 	H.Fn.refreshTabs()
 	H.Fn.saveConfig()
 	H.Fn.notify(H.State.BetaRemotes and "Remotes tab enabled" or "Remotes tab disabled", H.Col.accent)
-end)
-
-SpyCfgBtn.MouseButton1Click:Connect(function()
-	if not H.State.BetaRemotes then
-		H.Fn.notify("Enable Remote spy tab (Beta) first", H.Col.yellow)
-		return
-	end
-	H.Fn.toggleSpy()
 end)
 
 CopyPathBtn.MouseButton1Click:Connect(function()
@@ -1648,17 +1650,6 @@ H.Fn.bind(UserInputService.InputBegan, function(input, gpe)
 	if not gpe and input.KeyCode == H.ToggleKey then UI.Toggle() end
 end)
 
-if H.State.SpyOn then
-	task.defer(function()
-		if H.Fn.ensureSpy() then
-			SpyToggleBtn.Text = "Spy ON"
-			SpyToggleBtn.BackgroundColor3 = H.Col.green
-			SpyStatus.Text = "Spy active"
-			SpyStatus.TextColor3 = H.Col.green
-		end
-	end)
-end
-
 env.__Hexacompiler = UI
 local okInit, errInit = pcall(function()
 	H.Fn.switchTab("Explorer")
@@ -1669,5 +1660,4 @@ if okInit then
 	H.Fn.notify("Hexacompiler ready", H.Col.green)
 else
 	warn("[hexacompiler] init error:", errInit)
-	print("[hexacompiler] init error:", errInit)
 end
