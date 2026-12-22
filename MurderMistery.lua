@@ -259,7 +259,7 @@ CFG.FARM_GOAL = 50
 CFG.FARM_TOUCH_RADIUS = 22
 CFG.FARM_ARRIVE_DIST = 5
 CFG.FARM_DANGER_DIST = 20
-CFG.FARM_GROUND_OFFSET = -1.2
+CFG.FARM_GROUND_OFFSET = -4.5
 CFG.FARM_TOUCH_COOLDOWN = 0.3
 CFG.FARM_FALLBACK_TIMEOUT = 20
 CFG.FARM_FALLBACK_COOLDOWN = 8
@@ -894,7 +894,7 @@ function F.hookGunShootEvent(bindable)
                 local args = table.pack(...)
                 GunShootLastArgs = args
 
-                if MiscSettings.SilentAim then
+                if MiscSettings.SilentAim and F.findGunEquipped() then
                     local murderer = F.getMurdererCached()
                     if F.isTargetSafe(murderer) then
                         local targetPart = F.getMM2TargetPart(murderer.Character)
@@ -1881,6 +1881,9 @@ pcall(function()
         if not MiscSettings.SilentAim or checkcaller() then
             return oldNamecall(self, ...)
         end
+        if not F.findGunEquipped() then
+            return oldNamecall(self, ...)
+        end
         if F.shouldWaitForCoins() then
             return oldNamecall(self, ...)
         end
@@ -1898,7 +1901,7 @@ pcall(function()
         local originPos = (myHRP and myHRP.Position)
             or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position)
 
-        if originPos and AimbotSettings.WallCheck then
+        if originPos and AimbotSettings.WallCheck and not AimbotSettings.WallBullets then
             if not F.isVisibleForShot(originPos, targetPart.Position, murderer.Character, murderer) then
                 return oldNamecall(self, ...)
             end
@@ -1961,10 +1964,8 @@ function F.silentAimFirePC(murderer, targetPart)
     local char = LocalPlayer.Character
     if not char then return false end
 
+    -- Human equip only: never auto-equip
     local gun = F.findGunEquipped()
-    if not gun then
-        gun = F.ensureGunReady(true)
-    end
     if not gun or gun.Parent ~= char then return false end
 
     F.scanForGunShoot()
@@ -1976,20 +1977,15 @@ function F.silentAimFirePC(murderer, targetPart)
         originCF = hrp and hrp.CFrame or CFrame.new(targetPart.Position)
     end
 
+    if AimbotSettings.WallBullets then
+        local wallOrigin = F.getWallbangOrigin(murderer.Character, targetPart)
+        if typeof(wallOrigin) == "CFrame" then
+            originCF = wallOrigin
+        end
+    end
+
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.5)
-
-    pcall(function() gun:Activate() end)
-
-    local shoot = gun:FindFirstChild("Shoot") or gun:FindFirstChild("Shoot", true)
-    if shoot and shoot:IsA("RemoteEvent") then
-        pcall(function() shoot:FireServer(originCF, targetCF) end)
-    elseif shoot and shoot:IsA("BindableEvent") then
-        pcall(function() shoot:Fire(originCF, targetCF) end)
-
-        pcall(function() shoot:Fire(originCF, targetCF) end)
-    end
-    F.fireGunChannels(gun, originCF, targetCF)
     return true
 end
 
@@ -2005,6 +2001,10 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
     if not isClick then return end
     if F.shouldWaitForCoins() then return end
 
+    -- Only redirect when gun already equipped by player
+    local gun = F.findGunEquipped()
+    if not gun then return end
+
     local murderer = F.getMurderer()
     if not murderer or not murderer.Character then return end
     local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
@@ -2015,20 +2015,14 @@ F.trackConn("silent_click", UserInputService.InputBegan:Connect(function(input, 
     local targetCF = F.predictAim(targetPart) or CFrame.new(targetPart.Position)
     F.setupWeaponServiceAimHook()
     F.setForceAim(targetCF, 0.5)
-
-    F.trackThread(task.spawn(function()
-        if isMobile then
-            F.silentAimFireMobile(murderer, targetPart)
-        else
-            F.silentAimFirePC(murderer, targetPart)
-        end
-    end))
+    -- No Activate / FireServer: real shot + hooks redirect
 end))
 
 F.dropConn("silent_forceaim")
 F.trackConn("silent_forceaim", RunService.RenderStepped:Connect(function()
     if not MiscSettings.SilentAim then return end
     if F.shouldWaitForCoins() then return end
+    if not F.findGunEquipped() then return end
     local murderer = F.getMurdererCached()
     if not F.isTargetSafe(murderer) then return end
     local targetPart = F.getMM2TargetPart(murderer.Character)
@@ -2916,6 +2910,12 @@ function F.getAllCoins()
     return coins
 end
 
+function F.getFarmLieCFrame(pos, moveDir)
+    pos = pos or Vector3.zero
+    -- Stiff prone: no yaw rotation with movement
+    return CFrame.new(pos) * CFrame.Angles(math.rad(-90), 0, 0)
+end
+
 function F.attachFarmGyro()
     local hrp = F.getHRP()
     if not hrp then return end
@@ -2923,8 +2923,8 @@ function F.attachFarmGyro()
     S.coinGyro = Instance.new("BodyGyro")
     S.coinGyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
     S.coinGyro.P = 1e5
-    S.coinGyro.D = 500
-    S.coinGyro.CFrame = CFrame.new(hrp.Position)
+    S.coinGyro.D = 800
+    S.coinGyro.CFrame = F.getFarmLieCFrame(hrp.Position, hrp.CFrame.LookVector)
     S.coinGyro.Parent = hrp
     S.lastGyroUpdate = tick()
 end
@@ -3050,7 +3050,7 @@ function F.startCoinCollector()
     if S.coinStatusSetter then
         S.coinStatusSetter(F.isLocalMurderer() and "Murderer · farming..." or "Searching target...")
     end
-    F.playMiniBoxAnimation()
+    F.stopMiniBoxAnimation()
     F.ensureFarmHelpers()
     F.ensureFarmNoclip()
     if FarmSettings.UltraOpt then F.enableUltraOptimization() end
@@ -3105,8 +3105,9 @@ function F.startCoinCollector()
         local coins = F.getAllCoins()
 
         if S.coinGyro and S.coinGyro.Parent then
-            if now - S.lastGyroUpdate > 0.15 then
-                S.coinGyro.CFrame = CFrame.new(myPos)
+            if now - S.lastGyroUpdate > 0.08 then
+                local moveHint = S.farmWalkBV and S.farmWalkBV.Velocity or Vector3.zero
+                S.coinGyro.CFrame = F.getFarmLieCFrame(myPos, moveHint)
                 S.lastGyroUpdate = now
             end
         elseif not S.coinGyro then
@@ -3170,7 +3171,8 @@ function F.startCoinCollector()
             if awayDir.Magnitude < 0.1 then awayDir = Vector3.new(1, 0, 0) end
             awayDir = awayDir.Unit
             local speedMul = antiFocusActive and 2.5 or 2
-            S.farmWalkBV.Velocity = awayDir * F.getFarmSpeed() * speedMul + Vector3.new(0, 4, 0)
+            local evadeSpeed = F.getFarmSpeed() * speedMul
+            S.farmWalkBV.Velocity = (awayDir * evadeSpeed) + Vector3.new(0, evadeSpeed * 0.35, 0)
             if S.coinStatusSetter then
                 S.coinStatusSetter(antiFocusActive and "ANTI-FOCUS · evading" or "DANGER · evading")
             end
@@ -3226,11 +3228,15 @@ function F.startCoinCollector()
         local distToTarget = (target.Position - myPos).Magnitude
         local targetPos = target.Position + Vector3.new(0, CFG.FARM_GROUND_OFFSET, 0)
         local delta = targetPos - myPos
-        local horiz = Vector3.new(delta.X, 0, delta.Z)
-        local hDist = horiz.Magnitude
+        local deltaMag = delta.Magnitude
 
         if distToTarget < CFG.FARM_ARRIVE_DIST then
-            S.farmWalkBV.Velocity = Vector3.new(delta.X, delta.Y, delta.Z) * 4
+            -- soft settle, still full-axis
+            if deltaMag > 0.05 then
+                S.farmWalkBV.Velocity = delta.Unit * math.min(F.getFarmSpeed() * 0.85, math.max(deltaMag * 5, 6))
+            else
+                S.farmWalkBV.Velocity = Vector3.zero
+            end
             S.farmStuckPos = myPos
             S.farmStuckAt = now
         else
@@ -3240,11 +3246,12 @@ function F.startCoinCollector()
                 baseSpeed = baseSpeed * F.getNearBoost()
             end
 
-            if hDist > 0.5 then
-                local speed = math.min(baseSpeed, math.max(hDist * 4, baseSpeed * 0.75))
-                S.farmWalkBV.Velocity = horiz.Unit * speed + Vector3.new(0, math.clamp(delta.Y * 2, -8, 8), 0)
+            if deltaMag > 0.05 then
+                -- same speed on X/Y/Z so climbs/platforms match farm speed
+                local speed = math.min(baseSpeed, math.max(deltaMag * 3.5, baseSpeed * 0.7))
+                S.farmWalkBV.Velocity = delta.Unit * speed
             else
-                S.farmWalkBV.Velocity = Vector3.new(0, math.clamp(delta.Y * 2, -8, 8), 0)
+                S.farmWalkBV.Velocity = Vector3.zero
             end
         end
 
@@ -3261,9 +3268,9 @@ function F.startCoinCollector()
         elseif now - S.farmStuckAt > CFG.FARM_STUCK_TIME then
             S.farmUnstickAttempts = (S.farmUnstickAttempts or 0) + 1
             local angle = math.rad((S.farmUnstickAttempts * 120) % 360)
-            local side = Vector3.new(math.cos(angle), 0, math.sin(angle))
+            local side = Vector3.new(math.cos(angle), 0.45, math.sin(angle)).Unit
             if S.farmWalkBV then
-                S.farmWalkBV.Velocity = side * F.getFarmSpeed() * 1.15 + Vector3.new(0, 6, 0)
+                S.farmWalkBV.Velocity = side * F.getFarmSpeed() * 1.15
             end
             S.farmStuckPos = myPos
             S.farmStuckAt = now
@@ -4264,7 +4271,7 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
             local myHRP = F.getHRP()
             if not myHRP then return end
 
-            if AimbotSettings.WallCheck then
+            if AimbotSettings.WallCheck and not AimbotSettings.WallBullets then
                 if not F.isVisibleForShot(myHRP.Position, targetPart.Position, murderer.Character, murderer) then
                     return
                 end
@@ -4273,7 +4280,11 @@ UI.autoFireRef = window:CreateToggle(aimbotTab, "Auto Fire", false, function(v)
             local now = tick()
             if now - lastShot < 0.12 then return end
             lastShot = now
-            F.happyhubFireAtFast(murderer, targetPart)
+            if AimbotSettings.WallBullets then
+                F.happyhubInstakill(murderer)
+            else
+                F.happyhubFireAtFast(murderer, targetPart)
+            end
         end))
         F.notify("Auto Fire ON", 1.5)
     else
@@ -4287,45 +4298,11 @@ window:CreateLabel(aimbotTab, "Sheriff / Hero")
 UI.wallBulletsRef = window:CreateToggle(aimbotTab, "Wall Bullets", false, function(v)
     AimbotSettings.WallBullets = v
     if v then
-        local lastShot = 0
-        local lastEquipTry = 0
-        F.trackConn("wallbullets", RunService.Heartbeat:Connect(function()
-            if not AimbotSettings.WallBullets then return end
-
-            if F.shouldWaitForCoins() then return end
-
-            local hasGun = F.findGunEquipped() or F.findGunInBackpack()
-            if not hasGun then return end
-
-            if not F.findGunEquipped() then
-                local nowE = tick()
-                if nowE - lastEquipTry > 0.5 then
-                    lastEquipTry = nowE
-                    task.spawn(function() F.ensureGunReady(true) end)
-                end
-                return
-            end
-
-            local murderer = F.getMurderer()
-            if not murderer or not murderer.Character then return end
-            local hum = murderer.Character:FindFirstChildOfClass("Humanoid")
-            if not hum or hum.Health <= 0 then return end
-
-            local targetPart = F.getMM2TargetPart(murderer.Character)
-            if not targetPart then return end
-
-            local now = tick()
-            if now - lastShot < 0.11 then return end
-            lastShot = now
-
-            F.happyhubInstakill(murderer)
-        end))
-        F.notify("Wall Bullets ON", 1.5)
+        F.notify("Wall Bullets ON · through walls mode", 1.5)
     else
-        F.dropConn("wallbullets")
         F.notify("Wall Bullets OFF", 1)
     end
-end, "Bullets go through walls · insta Murderer")
+end, "Shoot mode through walls · with Silent Aim / Auto Fire")
 F.registerControl(AimbotSettings, "WallBullets", UI.wallBulletsRef)
 
 UI.wallCheckRef = window:CreateToggle(aimbotTab, "Wall Check", true, function(v)
@@ -5103,7 +5080,7 @@ UI.silentRef = window:CreateToggle(miscTab, "Silent Aim", false, function(v)
             F.notify("Silent Aim ON (direct · Madium safe)", 2)
         end
     end
-end, "Redirects shots to Murderer")
+end, "Redirect only · gun must be equipped manually")
 F.registerControl(MiscSettings, "SilentAim", UI.silentRef)
 
 window:CreateLabel(miscTab, "Knife Dodge")
