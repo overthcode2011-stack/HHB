@@ -3975,21 +3975,13 @@ UI.noclipRef = window:CreateToggle(movementTab, "Noclip", false, function(v)
     MovementSettings.Noclip = v
     if v then
         F.trackConn("noclip", RunService.Stepped:Connect(function()
-            local c = LocalPlayer.Character
-            if c then
-                for _, p in ipairs(c:GetDescendants()) do
-                    if p:IsA("BasePart") then p.CanCollide = false end
-                end
-            end
+            local hrp = F.getHRP()
+            if hrp then hrp.CanCollide = false end
         end))
     else
         F.dropConn("noclip")
-        local c = LocalPlayer.Character
-        if c then
-            for _, p in ipairs(c:GetDescendants()) do
-                if p:IsA("BasePart") then p.CanCollide = true end
-            end
-        end
+        local hrp = F.getHRP()
+        if hrp then hrp.CanCollide = true end
     end
 end)
 F.registerControl(MovementSettings, "Noclip", UI.noclipRef)
