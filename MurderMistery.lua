@@ -3976,16 +3976,27 @@ UI.noclipRef = window:CreateToggle(movementTab, "Noclip", false, function(v)
     if v then
         F.trackConn("noclip", RunService.Stepped:Connect(function()
             local hrp = F.getHRP()
-            if hrp then hrp.CanCollide = false end
+            if not hrp then return end
+            local char = hrp.Parent
+            local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+            local lower = char:FindFirstChild("LowerTorso")
+            if torso then torso.CanCollide = false end
+            if lower then lower.CanCollide = false end
+            hrp.CanCollide = false
         end))
     else
         F.dropConn("noclip")
         local hrp = F.getHRP()
-        if hrp then hrp.CanCollide = true end
+        if hrp then
+            local char = hrp.Parent
+            local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+            local lower = char:FindFirstChild("LowerTorso")
+            if torso then torso.CanCollide = true end
+            if lower then lower.CanCollide = true end
+            hrp.CanCollide = false
+        end
     end
 end)
-F.registerControl(MovementSettings, "Noclip", UI.noclipRef)
-
 UI.godRef = window:CreateToggle(movementTab, "God Mode", false, function(v)
     MovementSettings.God = v
     if v then
