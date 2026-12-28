@@ -3,10 +3,8 @@ local API = loadstring(game:HttpGet("https://raw.githubusercontent.com/overthcod
 
 API.Config.SupportedGames = {89440018933049}
 API.Config.KeySystem.Enabled = true
-API.Config.KeySystem.Enabled = true
-API.Config.KeySystem.Provider = "WorkIn" -- or "Linkvertise"
-API.Config.KeySystem.URL = "https://overthcode2011-stack.github.io/replicatedscripts/happyhub.net/"
-API.Config.KeySystem.ExpectedKey = "FREEKEY_001"--xddddd JUST FUCKIN SEE MY CODE BRO THX. BTW ITS JUST ANTI-BOT ACTION
+API.Config.KeySystem.Enabled = false
+
 
 local window = API:CreateWindow("Happy Hub", "By replicatedman")
 if not window then
